@@ -227,7 +227,7 @@ class SecureSignalStores implements SessionStore, IdentityKeyStore,
 
   @override
   Future<void> removeKyberPreKey(int kyberPreKeyId) async {
-    await storage.delete(key: _kyberKey);
+    await storage.delete(key: '$_kyberKeyPrefix$kyberPreKeyId');
     await storage.delete(key: '$_kyberUsedPrefix$kyberPreKeyId');
   }
 

@@ -14,6 +14,9 @@ class DuressProfileStorageContext {
 
   bool get isActive => _storage != null;
 
+  String get storageBlobName =>
+      _storage?.blobName ?? (throw StateError('No local profile is unlocked.'));
+
   GostKeyValueStore get storage {
     final current = _storage;
     if (current == null) {

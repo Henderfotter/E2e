@@ -1,0 +1,76 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:libsignal/libsignal.dart';
+
+class SignalDirectoryClient {
+  SignalDirectoryClient({required this.baseUri, required this.accessToken, http.Client? client})
+      : _client = client ?? http.Client() {
+    if (baseUri.scheme != 'https' && baseUri.host != 'localhost' && baseUri.host != '127.0.0.1') {
+      throw ArgumentError('Gost directory requires HTTPS.');
+    }
+    if (accessToken.isEmpty) throw ArgumentError('An access token is required.');
+  }
+
+  final Uri baseUri;
+  final String accessToken;
+  final http.Client _client;
+
+  Map<String, String> get _headers => {
+    'authorization': 'Bearer $accessToken',
+    'content-type': 'application/json',
+    'accept': 'application/json',
+  };
+
+  Future<void> publish(Map<String, dynamic> publicBundle) async {
+    final response = await _client.put(
+      baseUri.resolve('/v1/devices/me/bundle'),
+      headers: _headers,
+      body: jsonEncode({'bundle': publicBundle}),
+    );
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw SignalDirectoryException('Kunde inte publicera publika nycklar (${response.statusCode}).');
+    }
+  }
+
+  Future<PreKeyBundle> fetchBundle(String userId) async {
+    if (userId.trim().isEmpty) throw ArgumentError('User ID is required.');
+    final response = await _client.get(
+      baseUri.resolve('/v1/devices/${Uri.encodeComponent(userId)}/bundle'),
+      headers: _headers,
+    );
+    if (response.statusCode == 404) {
+      throw const SignalDirectoryException('Kontot har inte registrerat några Signal-nycklar ännu.');
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw SignalDirectoryException('Kunde inte hämta kontaktens nycklar (${response.statusCode}).');
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic>) throw const FormatException('Ogiltigt nyckelpaket.');
+    final signed = Map<String, dynamic>.from(decoded['signedPreKey'] as Map);
+    final kyber = Map<String, dynamic>.from(decoded['kyberPreKey'] as Map);
+    final oneTime = decoded['oneTimePreKey'];
+    final oneTimeMap = oneTime == null ? null : Map<String, dynamic>.from(oneTime as Map);
+    return PreKeyBundle(
+      registrationId: decoded['registrationId'] as int,
+      deviceId: 1,
+      preKeyId: oneTimeMap?['id'] as int?,
+      preKeyPublic: oneTimeMap == null ? null : base64Decode(oneTimeMap['publicKey'] as String),
+      signedPreKeyId: signed['id'] as int,
+      signedPreKeyPublic: base64Decode(signed['publicKey'] as String),
+      signedPreKeySignature: base64Decode(signed['signature'] as String),
+      identityKey: base64Decode(decoded['identityKey'] as String),
+      kyberPreKeyId: kyber['id'] as int,
+      kyberPreKeyPublic: base64Decode(kyber['publicKey'] as String),
+      kyberPreKeySignature: base64Decode(kyber['signature'] as String),
+    );
+  }
+
+  void close() => _client.close();
+}
+
+class SignalDirectoryException implements Exception {
+  const SignalDirectoryException(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}

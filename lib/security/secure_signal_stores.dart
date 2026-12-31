@@ -5,6 +5,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:libsignal/libsignal.dart';
 
 import 'signal_identity_vault.dart';
+import 'durable_session_store.dart';
 
 /// Secure-storage-backed implementations of libsignal's direct-message stores.
 ///
@@ -16,10 +17,12 @@ class SecureSignalStores implements SessionStore, IdentityKeyStore,
     PreKeyStore, SignedPreKeyStore, KyberPreKeyStore, SenderKeyStore {
   SecureSignalStores({
     required this.identityVault,
+    required this.sessionStore,
     FlutterSecureStorage? storage,
   }) : storage = storage ?? const FlutterSecureStorage();
 
   final SignalIdentityVault identityVault;
+  final DurableSessionStore sessionStore;
   final FlutterSecureStorage storage;
 
   static const _sessionPrefix = 'gost.signal.session.v1.';
@@ -38,48 +41,31 @@ class SecureSignalStores implements SessionStore, IdentityKeyStore,
   String _identityKey(ProtocolAddress address) =>
       '$_remoteIdentityPrefix${Uri.encodeComponent(address.name())}';
 
+  Future<void> initialize() => sessionStore.initialize();
+
   @override
-  Future<SessionRecord?> loadSession(ProtocolAddress address) async {
-    final raw = await storage.read(key: _sessionKey(address));
-    return raw == null
-        ? null
-        : SessionRecord.deserialize(bytes: base64Decode(raw));
-  }
+  Future<SessionRecord?> loadSession(ProtocolAddress address) =>
+      sessionStore.loadSession(address);
 
   @override
   Future<void> storeSession(ProtocolAddress address, SessionRecord record) =>
-      storage.write(
-        key: _sessionKey(address),
-        value: base64Encode(record.serialize()),
-      );
+      sessionStore.storeSession(address, record);
 
   @override
-  Future<bool> containsSession(ProtocolAddress address) async =>
-      await storage.containsKey(key: _sessionKey(address));
+  Future<bool> containsSession(ProtocolAddress address) =>
+      sessionStore.containsSession(address);
 
   @override
   Future<void> deleteSession(ProtocolAddress address) =>
-      storage.delete(key: _sessionKey(address));
+      sessionStore.deleteSession(address);
 
   @override
-  Future<void> deleteAllSessions(String name) async {
-    final all = await storage.readAll();
-    final prefix = '$_sessionPrefix${Uri.encodeComponent(name)}.';
-    for (final key in all.keys.where((key) => key.startsWith(prefix))) {
-      await storage.delete(key: key);
-    }
-  }
+  Future<void> deleteAllSessions(String name) =>
+      sessionStore.deleteAllSessions(name);
 
   @override
-  Future<List<int>> getSubDeviceSessions(String name) async {
-    final all = await storage.readAll();
-    final prefix = '$_sessionPrefix${Uri.encodeComponent(name)}.';
-    return all.keys
-        .where((key) => key.startsWith(prefix))
-        .map((key) => int.tryParse(key.substring(prefix.length)))
-        .whereType<int>()
-        .toList();
-  }
+  Future<List<int>> getSubDeviceSessions(String name) =>
+      sessionStore.getSubDeviceSessions(name);
 
   @override
   Future<IdentityKeyPair> getIdentityKeyPair() async =>

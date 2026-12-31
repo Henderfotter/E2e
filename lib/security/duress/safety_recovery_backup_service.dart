@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:libsignal/libsignal.dart';
 
 import 'duress_profile_storage_context.dart';
 import 'safety_recovery_backup.dart';
@@ -40,7 +41,7 @@ class SafetyRecoveryBackupService {
   }) async {
     final accountId = _accountId;
     final records = await DuressProfileStorageContext.instance.storage.readAll();
-    _validateSignalSnapshot(records);
+    await _validateSignalSnapshot(records);
 
     var generation = 1;
     final existing = await _client.functions.invoke(
@@ -131,7 +132,7 @@ class SafetyRecoveryBackupService {
     return snapshot.generation;
   }
 
-  void _validateSignalSnapshot(Map<String, String> records) {
+  Future<void> _validateSignalSnapshot(Map<String, String> records) async {
     const required = <String>[
       'gost.signal.identity.v1',
       'gost.signal.registration.v1',
@@ -150,19 +151,31 @@ class SafetyRecoveryBackupService {
     final identityBytes = base64Decode(records['gost.signal.identity.v1']!);
     if (identityBytes.isEmpty) throw StateError('The Signal identity snapshot is empty.');
 
+    await LibSignal.init();
+    final identity = IdentityKeyPair.deserialize(bytes: identityBytes);
     final manifest = jsonDecode(records['gost.signal.prekeys.public.v1']!);
     if (manifest is! Map ||
         manifest['version'] != 1 ||
         manifest['registrationId'] != registration ||
         manifest['identityKey'] is! String ||
         manifest['oneTimePreKeys'] is! List ||
-        (manifest['oneTimePreKeys'] as List).length != 100) {
+        (manifest['oneTimePreKeys'] as List).length != 100 ||
+        manifest['signedPreKey'] is! Map ||
+        manifest['kyberPreKey'] is! Map) {
+      identity.dispose();
       throw StateError('The Signal pre-key manifest is invalid.');
     }
-    // Ensure the two private signed-prekey records are present and parseable.
-    if (base64Decode(records['gost.signal.signed-prekey.v1']!).isEmpty ||
-        base64Decode(records['gost.signal.kyber-prekey.v1']!).isEmpty) {
-      throw StateError('The signed or post-quantum pre-key record is empty.');
+    try {
+      if (manifest['identityKey'] != base64Encode(identity.publicKey)) {
+        throw StateError('The Signal identity does not match the pre-key manifest.');
+      }
+      final signedBytes = base64Decode(records['gost.signal.signed-prekey.v1']!);
+      final kyberBytes = base64Decode(records['gost.signal.kyber-prekey.v1']!);
+      if (signedBytes.isEmpty || kyberBytes.isEmpty) {
+        throw StateError('The signed or post-quantum pre-key record is empty.');
+      }
+    } finally {
+      identity.dispose();
     }
   }
 }

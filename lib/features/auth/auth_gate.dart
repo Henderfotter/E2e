@@ -46,14 +46,14 @@ class AuthScreen extends StatefulWidget {
 class _AuthScreenState extends State<AuthScreen>{
   final _id=TextEditingController(),_pin=TextEditingController();
   _AuthMode _mode=_AuthMode.login;
-  bool _busy=false,_showRecovery=false;
+  bool _busy=false;
   String? _error,_publicId,_recoveryKey,_pendingToken;
   @override void dispose(){_id.dispose();_pin.dispose();super.dispose();}
 
   String _newRecoveryKey()=>List<int>.generate(32,(_)=>Random.secure().nextInt(256)).map((v)=>v.toRadixString(16).padLeft(2,'0')).join();
 
   Future<void> _submit() async{
-    setState(()=>{_busy=true,_error=null,_publicId=null,_recoveryKey=null,_pendingToken=null});
+    setState(() {_busy=true;_error=null;_publicId=null;_recoveryKey=null;_pendingToken=null;});
     try{
       final client=Supabase.instance.client;
       final recovery=_mode==_AuthMode.register?_newRecoveryKey():_pin.text.trim();
@@ -70,7 +70,7 @@ class _AuthScreenState extends State<AuthScreen>{
       final token=data['token_hash'] as String?;
       if(token==null)throw Exception('Servern returnerade ingen inloggningssession.');
       if(_mode==_AuthMode.register&&mounted){
-        setState(()=>{_publicId=data['public_id'] as String?,_recoveryKey=data['recovery_key'] as String?,_pendingToken:token});
+        setState(() {_publicId=data['public_id'] as String?;_recoveryKey=data['recovery_key'] as String?;_pendingToken=token;});
       }else{
         await client.auth.verifyOTP(tokenHash:token,type:OtpType.magiclink);
       }
@@ -79,7 +79,7 @@ class _AuthScreenState extends State<AuthScreen>{
   }
 
   Widget _modeButton(String label,_AuthMode mode)=>TextButton(
-    onPressed:_busy?null:()=>setState(()=>{_mode=mode,_error=null,_publicId=null,_recoveryKey=null}),
+    onPressed:_busy?null:()=>setState(() {_mode=mode;_error=null;_publicId=null;_recoveryKey=null;_pendingToken=null;}),
     child:Text(label,style:TextStyle(color:_mode==mode?GostTheme.accent:null)));
 
   @override Widget build(BuildContext context){
@@ -94,7 +94,7 @@ class _AuthScreenState extends State<AuthScreen>{
       const SizedBox(height:28),
       if(!registering)TextField(controller:_id,autocorrect:false,textCapitalization:TextCapitalization.characters,decoration:const InputDecoration(labelText:'Ditt Gost-ID',hintText:'GOST-XXXXXXXXXX')),
       if(!registering)const SizedBox(height:12),
-      TextField(controller:_pin,obscureText:true,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:registering?'Välj PIN (6–10 siffror)':recovering?'Återställningsnyckel (64 tecken)':'Login-PIN',hintText:recovering?'Klistra in din återställningsnyckel':null)),
+      TextField(controller:_pin,obscureText:true,keyboardType:recovering?TextInputType.visiblePassword:TextInputType.number,decoration:InputDecoration(labelText:registering?'Välj PIN (6–10 siffror)':recovering?'Återställningsnyckel (64 tecken)':'Login-PIN',hintText:recovering?'Klistra in din återställningsnyckel':null)),
       if(_error!=null)...[const SizedBox(height:12),Text(_error!,style:const TextStyle(color:Colors.redAccent))],
       const SizedBox(height:20),
       FilledButton(onPressed:_busy?null:_submit,child:Text(_busy?'Arbetar…':registering?'Skapa konto':recovering?'Återställ konto':'Logga in')),
@@ -109,7 +109,7 @@ class _AuthScreenState extends State<AuthScreen>{
         const SizedBox(height:12),
         SelectableText('Gost-ID: $_publicId\nÅterställningsnyckel: $_recoveryKey',style:const TextStyle(fontFamily:'monospace')),
         const SizedBox(height:12),
-        FilledButton(onPressed:_busy?null:()async{setState(()=>_busy=true);try{await Supabase.instance.client.auth.verifyOTP(tokenHash:_pendingToken!,type:OtpType.magiclink);}catch(e){if(mounted)setState(()=>_error=e.toString());}finally{if(mounted)setState(()=>_busy=false);}},child:const Text('Jag har sparat nyckeln – fortsätt')),
+        FilledButton(onPressed:_busy?null:()async{setState(() {_busy=true;});try{await Supabase.instance.client.auth.verifyOTP(tokenHash:_pendingToken!,type:OtpType.magiclink);}catch(e){if(mounted)setState(() {_error=e.toString();});}finally{if(mounted)setState(() {_busy=false;});}},child:const Text('Jag har sparat nyckeln – fortsätt')),
       ],
     ]))))));
   }

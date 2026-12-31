@@ -13,7 +13,7 @@ This repository contains the rebuilt Gost Flutter client and a minimal Node.js r
 ## Required deployment configuration
 The APK reads these build-time values:
 - SUPABASE_URL
-- SUPABASE_ANON_KEY (publishable/anon client key only; never service_role)
+- SUPABASE_PUBLISHABLE_KEY (publishable/anon client key only; never service_role)
 - GOST_RELAY_URL (HTTPS origin of the relay API)
 
 For GitHub Actions, add the three values under Settings → Secrets and variables → Actions with exactly those names. Without them the APK displays the setup screen and cannot sign in or send messages.
@@ -24,7 +24,7 @@ Local build:
 flutter pub get
 flutter test
 flutter analyze
-flutter build apk --release --dart-define=SUPABASE_URL=https://YOUR_PROJECT.supabase.co --dart-define=SUPABASE_ANON_KEY=YOUR_PUBLISHABLE_KEY --dart-define=GOST_RELAY_URL=https://YOUR_RELAY_HOST
+flutter build apk --release --dart-define=SUPABASE_URL=https://YOUR_PROJECT.supabase.co --dart-define=SUPABASE_PUBLISHABLE_KEY=YOUR_PUBLISHABLE_KEY --dart-define=GOST_RELAY_URL=https://YOUR_RELAY_HOST
 ```
 
 ## Relay deployment

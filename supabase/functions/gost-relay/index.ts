@@ -32,9 +32,14 @@ function validBase64(value: unknown, maxBytes = 8192): value is string {
 function parseSigned(value: unknown) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid signed pre-key.");
   const item = value as Record<string, unknown>;
-  if (!positiveId(item.id) || typeof item.timestamp !== "string") throw new Error("Invalid signed pre-key metadata.");
-  const timestamp = /^\d+$/.test(item.timestamp) ? Number(item.timestamp) : Date.parse(item.timestamp);
-  if (!Number.isFinite(timestamp) || !validBase64(item.publicKey) || !validBase64(item.signature, 2048)) {
+  // timestamp is metadata only; older persisted manifests encoded it as a
+  // JSON number while newer clients encode it as a decimal string. Accept
+  // both (and tolerate its absence) because the directory never stores it.
+  if (!positiveId(item.id) ||
+      (item.timestamp !== undefined &&
+       typeof item.timestamp !== "string" &&
+       (typeof item.timestamp !== "number" || !Number.isFinite(item.timestamp))) ||
+      !validBase64(item.publicKey) || !validBase64(item.signature, 2048)) {
     throw new Error("Invalid signed pre-key data.");
   }
   return { id: item.id, publicKey: item.publicKey, signature: item.signature };

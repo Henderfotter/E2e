@@ -51,19 +51,9 @@ class SignalPreKeyManager {
           final signedRecord = await _storage.read(key: _signedPreKeyStorageKey);
           final kyberRecord = await _storage.read(key: _kyberPreKeyStorageKey);
           var complete = signedRecord != null && kyberRecord != null;
-          for (final item in decoded['oneTimePreKeys'] as List) {
-            if (item is! Map || item['id'] is! int) {
-              complete = false;
-              break;
-            }
-            final stored = await _storage.read(
-              key: '$_oneTimePreKeyPrefix${item['id']}',
-            );
-            if (stored == null) {
-              complete = false;
-              break;
-            }
-          }
+          // One-time pre-keys are deleted by libsignal after successful
+          // consumption. Their absence is expected and must not trigger
+          // regeneration or reuse of already-published IDs.
           if (complete) {
             _publicBundle = decoded;
             return;

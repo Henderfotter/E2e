@@ -140,8 +140,12 @@ class _ChatListScreenState extends State<ChatListScreen> {
           const Spacer(),
           Icon(Icons.circle, color: _directoryReady ? GostTheme.accent : Colors.orangeAccent, size: 7),
           const SizedBox(width: 6),
-          Text(_directoryReady ? 'Ansluten' : 'Lokalt läge · relä ej anslutet',
-            style: const TextStyle(color: GostTheme.muted, fontSize: 12)),
+          Flexible(child: Text(
+            _directoryReady ? 'Ansluten' : 'Lokalt läge · relä ej anslutet',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: GostTheme.muted, fontSize: 12),
+          )),
           if (!_directoryReady) ...[
             const SizedBox(width: 4),
             IconButton(

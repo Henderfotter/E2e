@@ -38,7 +38,7 @@ function parseSigned(value: unknown, name: string) {
   }
   // libsignal timestamps are serialized as epoch milliseconds by the mobile
   // client; ISO strings are accepted too for external directory clients.
-  const parsedTimestamp = /^\\d+$/.test(item.timestamp)
+  const parsedTimestamp = /^\d+$/.test(item.timestamp)
     ? Number(item.timestamp)
     : Date.parse(item.timestamp);
   if (!Number.isFinite(parsedTimestamp)) throw new Error(`${name} timestamp is invalid.`);

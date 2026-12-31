@@ -28,7 +28,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Cargo check
         working-directory: native/spqr-adapter
-        run: cargo check --locked
+        run: cargo check
       - name: Unit tests
         working-directory: native/spqr-adapter
         run: cargo test --locked

@@ -62,7 +62,9 @@ class SignalPreKeyManager {
             signedMeta is! Map ||
             kyberMeta is! Map ||
             signedMeta['id'] is! int ||
-            kyberMeta['id'] is! int) {
+            (signedMeta['id'] as int) < 1 ||
+            kyberMeta['id'] is! int ||
+            (kyberMeta['id'] as int) < 1) {
           throw StateError('Saved Signal pre-key manifest does not match the identity.');
         }
         final signedId = signedMeta['id'] as int;
@@ -86,11 +88,17 @@ class SignalPreKeyManager {
         // consumption. Their absence is expected and must not trigger
         // regeneration or reuse of already-published IDs.
         if (complete) {
-          final allowedIds = (decoded['oneTimePreKeys'] as List)
+          final manifestIds = (decoded['oneTimePreKeys'] as List)
               .whereType<Map>()
               .map((item) => item['id'])
               .whereType<int>()
-              .toSet();
+              .toList();
+          final allowedIds = manifestIds.toSet();
+          if (manifestIds.length != poolSize ||
+              allowedIds.length != poolSize ||
+              manifestIds.any((id) => id < 1)) {
+            throw StateError('Saved one-time pre-key IDs are invalid.');
+          }
           await _cleanupOldPreKeys(
             allowedOneTimeIds: allowedIds,
             signedId: signedId,
@@ -208,7 +216,9 @@ class SignalPreKeyManager {
         .map((item) => item['id'])
         .whereType<int>()
         .toList();
-    if (oldIds.length != poolSize) {
+    if (oldIds.length != poolSize ||
+        oldIds.toSet().length != poolSize ||
+        oldIds.any((id) => id < 1)) {
       throw StateError('Restored one-time pre-key pool is incomplete.');
     }
     final maxOneTimeId = oldIds.reduce((a, b) => a > b ? a : b);

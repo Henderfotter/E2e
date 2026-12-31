@@ -113,7 +113,7 @@ class SafetyRecoveryBackupService {
     if (envelope['generation'] != generation) {
       throw StateError('The recovery backup generation does not match.');
     }
-    _validateSignalSnapshot(records);
+    await _validateSignalSnapshot(records);
     return SafetyRecoverySnapshot(
       generation: generation,
       records: records,

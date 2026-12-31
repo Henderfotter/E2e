@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../theme/gost_theme.dart';
@@ -63,9 +63,11 @@ class _ChatListScreenState extends State<ChatListScreen> {
     if (value == null || value['name']!.isEmpty || value['id']!.isEmpty) return;
     final id = value['id']!;
     if (id.length < 8 || id.length > 128 || id == widget.userId) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Ange ett giltigt konto-ID som tillhör en annan användare.')),
-      );
+        );
+      }
       return;
     }
     if (_contacts.any((contact) => contact['id'] == id)) return;

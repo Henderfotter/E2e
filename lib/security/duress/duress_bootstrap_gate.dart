@@ -66,6 +66,7 @@ class _DuressBootstrapGateState extends State<DuressBootstrapGate> {
   }
 
   void _lockToLocalGate() {
+    Navigator.of(context).popUntil((route) => route.isFirst);
     _generation++;
     _pin.clear();
     if (!mounted) return;

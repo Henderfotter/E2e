@@ -204,14 +204,21 @@ class _SetupFiles {
         File('$_draft.tmp').existsSync()) {
       throw StateError('A vault or unfinished setup already exists.');
     }
-    build(_draft);
-    if (File(path).existsSync()) {
-      throw StateError('A vault already exists.');
+    try {
+      build(_draft);
+      if (File(path).existsSync()) {
+        throw StateError('A vault already exists.');
+      }
+      // Remove only the draft's empty lock file. The final lock is permanent.
+      final draftLock = File('$_draft.lock');
+      if (draftLock.existsSync()) draftLock.deleteSync();
+      File(_draft).renameSync(path);
+    } catch (_) {
+      // Only the unpublished draft is removed. Never touch the final vault or
+      // its permanent lock file on a failed setup.
+      discardDraft();
+      rethrow;
     }
-    // Remove only the draft's empty lock file. The final lock is permanent.
-    final draftLock = File('$_draft.lock');
-    if (draftLock.existsSync()) draftLock.deleteSync();
-    File(_draft).renameSync(path);
   }
 
   void discardDraft() {

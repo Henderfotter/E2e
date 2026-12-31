@@ -43,10 +43,8 @@ class SignalMessagingService {
 
   /// Establishes a PQXDH session from an authenticated remote pre-key bundle.
   ///
-  /// The bundle must come from an authenticated directory and the remote
-  /// identity must be verified by the user before this method is used for
-  /// sensitive conversations. The current relay/key-directory work is not
-  /// yet wired to this method.
+  /// The bundle must come from the authenticated Gost directory and the
+  /// remote identity must be explicitly approved by safety-number comparison.
   Future<void> establishSession(
     ProtocolAddress remoteAddress,
     PreKeyBundle bundle,

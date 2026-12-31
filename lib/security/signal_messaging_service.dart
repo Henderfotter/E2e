@@ -10,7 +10,8 @@ import 'secure_signal_stores.dart';
 ///
 /// Callers must send only [encodeEnvelope] output through the relay. The relay
 /// must never receive plaintext. Calls are serialized per remote protocol
-/// address, including across runtime reinitialization, to prevent a Double Ratchet\n/// state rewind under concurrent sends.
+/// address, including across runtime reinitialization, to prevent a Double Ratchet
+/// state rewind under concurrent sends.
 class SignalMessagingService {
   SignalMessagingService({
     required this.localAddress,

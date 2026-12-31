@@ -107,7 +107,7 @@ void main() {
     // SessionCipher path. The PQ ratchet header must accompany a regular
     // Signal message; the relay envelope does not implement crypto itself.
     expect(reply.type, CiphertextMessageType.signal);
-    final replySignal = SignalMessage.deserialize(bytes: reply.ciphertext);
+    final replySignal = SignalMessage.deserialize(data: reply.ciphertext);
     expect(replySignal.pqRatchet, isNotEmpty);
 
     expect(utf8.decode(await aliceCipher.decrypt(bobAddress, reply)), 'Hej från Bob');
@@ -116,7 +116,7 @@ void main() {
       bobAddress, Uint8List.fromList(utf8.encode('Ratchet fortsätter')),
     );
     expect(followUp.type, CiphertextMessageType.signal);
-    final followUpSignal = SignalMessage.deserialize(bytes: followUp.ciphertext);
+    final followUpSignal = SignalMessage.deserialize(data: followUp.ciphertext);
     expect(followUpSignal.pqRatchet, isNotEmpty);
     expect(utf8.decode(await bobCipher.decrypt(aliceAddress, followUp)), 'Ratchet fortsätter');
   });

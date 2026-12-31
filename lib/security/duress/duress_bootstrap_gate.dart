@@ -169,6 +169,7 @@ class _DuressBootstrapGateState extends State<DuressBootstrapGate> {
               'pin': pin,
             },
           );
+          if (!mounted || generation != _generation) return;
           if (response.status < 200 || response.status >= 300) {
             throw StateError('Inloggningen kunde inte verifieras.');
           }

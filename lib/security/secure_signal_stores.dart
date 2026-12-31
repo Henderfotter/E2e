@@ -7,12 +7,13 @@ import 'package:libsignal/libsignal.dart';
 import 'signal_identity_vault.dart';
 import 'durable_session_store.dart';
 
-/// Secure-storage-backed implementations of libsignal's direct-message stores.
+/// Implements libsignal's stores for Gost.
 ///
-/// All callbacks await the platform storage write before returning. The app
-/// must additionally serialize complete cipher operations per remote address.
-/// This storage adapter is a first integration step; backup rollback protection
-/// and a transactional durable database are still required before production.
+/// SessionRecord (including Double Ratchet and SPQR state) is stored in
+/// SQLCipher transactions. Identity and pre-key records remain in platform
+/// secure storage. The app also serializes complete cipher operations per
+/// remote address. Cross-store atomicity and backup rollback detection remain
+/// release blockers.
 class SecureSignalStores implements SessionStore, IdentityKeyStore,
     PreKeyStore, SignedPreKeyStore, KyberPreKeyStore, SenderKeyStore {
   SecureSignalStores({
@@ -25,7 +26,6 @@ class SecureSignalStores implements SessionStore, IdentityKeyStore,
   final DurableSessionStore sessionStore;
   final FlutterSecureStorage storage;
 
-  static const _sessionPrefix = 'gost.signal.session.v1.';
   static const _remoteIdentityPrefix = 'gost.signal.remote-identity.v1.';
   static const _preKeyPrefix = 'gost.signal.prekey.';
   static const _signedKey = 'gost.signal.signed-prekey.v1';
@@ -34,10 +34,6 @@ class SecureSignalStores implements SessionStore, IdentityKeyStore,
   static const _kyberAgreementPrefix = 'gost.signal.kyber-agreement.v1.';
   static const _senderKeyPrefix = 'gost.signal.sender-key.v1.';
 
-  String _address(ProtocolAddress address) =>
-      '${Uri.encodeComponent(address.name())}.${address.deviceId()}';
-  String _sessionKey(ProtocolAddress address) =>
-      '$_sessionPrefix${_address(address)}';
   String _identityKey(ProtocolAddress address) =>
       '$_remoteIdentityPrefix${Uri.encodeComponent(address.name())}';
 

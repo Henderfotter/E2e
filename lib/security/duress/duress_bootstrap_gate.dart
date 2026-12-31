@@ -123,7 +123,10 @@ class _DuressBootstrapGateState extends State<DuressBootstrapGate> {
     _pin.clear();
     try {
       final result = await DuressVaultService.instance.unlock(pin);
-      if (!mounted || generation != _generation) return;
+      if (!mounted || generation != _generation) {
+        result.dispose();
+        return;
+      }
       switch (result.status) {
         case DuressUnlockStatus.wrongPin:
           setState(() => _error = 'Fel PIN.');
@@ -139,6 +142,7 @@ class _DuressBootstrapGateState extends State<DuressBootstrapGate> {
           final blobKey = result.blobKey;
           final storageBlobName = result.storageBlobName;
           if (blobKey == null || storageBlobName == null) {
+            result.dispose();
             throw StateError('The profile storage key is unavailable.');
           }
           DuressProfileStorageContext.instance.activate(

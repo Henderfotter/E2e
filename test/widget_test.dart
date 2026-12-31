@@ -7,6 +7,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Gost'), findsOneWidget);
     expect(find.textContaining('SUPABASE_URL'), findsOneWidget);
+    expect(find.textContaining('SUPABASE_PUBLISHABLE_KEY'), findsOneWidget);
     expect(find.textContaining('GOST_RELAY_URL'), findsOneWidget);
   });
 }

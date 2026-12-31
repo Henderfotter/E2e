@@ -44,27 +44,36 @@ class SignalPreKeyManager {
     if (existing != null) {
       try {
         final decoded = jsonDecode(existing);
-        if (decoded is Map<String, dynamic> &&
-            decoded['version'] == 1 &&
-            decoded['oneTimePreKeys'] is List &&
-            (decoded['oneTimePreKeys'] as List).length == poolSize) {
-          final signedRecord = await _storage.read(key: _signedPreKeyStorageKey);
-          final kyberRecord = await _storage.read(key: _kyberPreKeyStorageKey);
-          var complete = signedRecord != null && kyberRecord != null;
-          // One-time pre-keys are deleted by libsignal after successful
-          // consumption. Their absence is expected and must not trigger
-          // regeneration or reuse of already-published IDs.
-          if (complete) {
-            _publicBundle = decoded;
-            return;
-          }
-          throw StateError('Saved Signal pre-key material is incomplete. Recovery is required.');
+        if (decoded is! Map<String, dynamic> ||
+            decoded['version'] != 1 ||
+            decoded['oneTimePreKeys'] is! List ||
+            (decoded['oneTimePreKeys'] as List).length != poolSize) {
+          throw StateError('Saved Signal pre-key manifest is invalid.');
         }
+        final signedRecord = await _storage.read(key: _signedPreKeyStorageKey);
+        final kyberRecord = await _storage.read(key: _kyberPreKeyStorageKey);
+        final complete = signedRecord != null && kyberRecord != null;
+        // One-time pre-keys are deleted by libsignal after successful
+        // consumption. Their absence is expected and must not trigger
+        // regeneration or reuse of already-published IDs.
+        if (complete) {
+          _publicBundle = decoded;
+          return;
+        }
+        throw StateError('Saved Signal pre-key material is incomplete. Recovery is required.');
       } catch (_) {
         throw StateError('Saved Signal pre-key material is unreadable. Recovery is required.');
       }
     }
 
+
+    final existingKeys = await _storage.readAll();
+    if (existingKeys.keys.any((key) =>
+        key.startsWith(_oneTimePreKeyPrefix) ||
+        key == _signedPreKeyStorageKey ||
+        key == _kyberPreKeyStorageKey)) {
+      throw StateError('Orphaned Signal pre-key material exists without a manifest. Recovery is required.');
+    }
 
     final oneTimePublicKeys = <Map<String, dynamic>>[];
     for (final id in nextPreKeyIds(startId: 1, count: poolSize)) {

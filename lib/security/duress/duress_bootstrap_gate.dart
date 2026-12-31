@@ -6,7 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../app_config.dart';
 import '../gost_runtime.dart';
 import '../../theme/gost_theme.dart';
-import '../auth/auth_gate.dart';
+import '../../features/auth/auth_gate.dart';
 import 'duress_vault_service.dart';
 
 bool _supabaseReady = false;

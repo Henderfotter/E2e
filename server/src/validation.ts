@@ -33,14 +33,20 @@ function base64Field(value: unknown, name: string, maxBytes = 8192): string {
 function parseSigned(value: unknown, name: string) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${name} is required.`);
   const item = value as Record<string, unknown>;
-  if (!positiveId(item.id) || typeof item.timestamp !== "string" || !Number.isFinite(Date.parse(item.timestamp))) {
+  if (!positiveId(item.id) || typeof item.timestamp !== "string") {
     throw new Error(`${name} metadata is invalid.`);
   }
+  // libsignal timestamps are serialized as epoch milliseconds by the mobile
+  // client; ISO strings are accepted too for external directory clients.
+  const parsedTimestamp = /^\\d+$/.test(item.timestamp)
+    ? Number(item.timestamp)
+    : Date.parse(item.timestamp);
+  if (!Number.isFinite(parsedTimestamp)) throw new Error(`${name} timestamp is invalid.`);
   return {
     id: item.id,
     publicKey: base64Field(item.publicKey, `${name}.publicKey`),
     signature: base64Field(item.signature, `${name}.signature`, 2048),
-    timestamp: new Date(item.timestamp).toISOString(),
+    timestamp: new Date(parsedTimestamp).toISOString(),
   };
 }
 

@@ -133,14 +133,16 @@ class SafetyRecoveryBackupService {
     final previous = await storage.readAll();
     try {
       await storage.replaceAll(snapshot.records);
-      await storage.write(
-        key: 'gost.recovery.restore_decided',
-        value: 'true',
-      );
       // Initialize and validate the restored Signal stores without activating
       // the relay. Rotate every published pre-key ID before the next publish.
       await GostRuntime.instance.initialize(storage: storage);
       await GostRuntime.instance.rotateRestoredPreKeys();
+      // Only mark the restore decision complete after the new private keys and
+      // their public manifest have been committed successfully.
+      await storage.write(
+        key: 'gost.recovery.restore_decided',
+        value: 'true',
+      );
       GostRuntime.instance.deactivate(disposeStorage: false);
       return snapshot.generation;
     } catch (_) {

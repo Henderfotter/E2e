@@ -204,10 +204,11 @@ class GostRuntime {
         if (!await stores.containsSession(remote) && await stores.getIdentity(remote) == null) {
           final existingProposal = _proposals[envelope.senderId];
           if (existingProposal != null) {
-            pending.add(existingProposal);
+            if (pendingIds.add(envelope.senderId)) pending.add(existingProposal);
           } else {
             try {
-              pending.add(await preparePeer(envelope.senderId, claimPreKey: false));
+              final proposal = await preparePeer(envelope.senderId, claimPreKey: false);
+              if (pendingIds.add(envelope.senderId)) pending.add(proposal);
             } catch (_) {
               // No identity is trusted or plaintext shown if lookup fails.
             }

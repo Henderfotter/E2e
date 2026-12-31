@@ -1,24 +1,31 @@
 # Gost identity and recovery model
 
-This feature replaces email/phone registration with Gost-issued credentials.
+This feature replaces user-facing email/phone registration with Gost-issued credentials. Supabase Auth remains the internal session issuer in this implementation.
 
 ## Identity rules
-- Internal account UUID: permanent, private database identity. It owns friendships, messages, devices and key-directory records.
-- Public Gost ID: random, searchable contact handle. It can be rotated after recovery; it is not the database primary key.
-- Login PIN: user-chosen numeric secret, verified server-side with a per-account salt and a deliberately expensive password KDF. PIN-only login must be rate-limited and lockout-protected.
-- Recovery key: high-entropy random secret shown once at registration. It is required to recover an account on a new device or rotate the public ID. The internal UUID is never accepted as proof of identity.
-- Session: opaque random bearer token; only its hash is stored server-side. Sessions expire and can be revoked.
+- Internal account UUID: permanent, private database identity (the Supabase Auth user UUID). It owns friendships, messages, devices and key-directory records.
+- Public Gost ID: random, searchable contact handle. It is intended to be rotatable; it is not the database primary key. Public-ID rotation is not implemented end-to-end yet.
+- Login PIN: user-chosen numeric secret, verified server-side with PBKDF2-HMAC-SHA-256, a unique random per-account salt and 310,000 iterations. Never store the PIN itself.
+- Recovery key: 256-bit random secret shown at registration and stored server-side only as a SHA-256 hash. The current recovery flow can authenticate and reset the PIN in branch source, but it does not restore Signal private identity keys on a new device.
+- Session: Supabase Auth JWT issued through a one-time magic-link token flow. The relay continues to validate the Supabase JWT. There is no custom opaque bearer-session implementation in this branch.
 
 ## Friend preservation
-Friend edges reference internal account UUIDs, never public IDs. A public-ID rotation therefore does not alter friends, chat history, Signal device identity or message ownership. The contact lookup endpoint resolves a public ID to the stable internal UUID before the friend edge is created.
+Friend edges reference internal account UUIDs, never public IDs. A future public-ID rotation can therefore preserve friends by resolving the new public handle to the same stable UUID. Contact lookup, friend creation and ID rotation are not yet implemented end-to-end.
+
+## Login throttling
+- The account throttle key is a SHA-256 digest of the normalized public Gost ID. It is not derived from client-provided `X-Forwarded-For` or other forwarding headers, so changing those headers cannot bypass the account lockout.
+- PIN login and recovery share the same per-account throttle bucket.
+- A non-mutating check occurs before credential verification. Only invalid credentials increment the counter; a valid fifth attempt is not rejected merely because it is the fifth request.
+- Five failed attempts within the 15-minute window trigger a 15-minute lockout. A successful authentication clears the counter.
+- The atomic Postgres RPC is executable only by `service_role`. This is account-level protection, not a complete global/IP abuse-prevention system; add gateway/WAF limits and monitoring before public launch.
 
 ## Security requirements before enabling this in the app
-1. Implement registration, login, recovery, public-ID rotation and session revocation in the Edge Function.
-2. Use PBKDF2-HMAC-SHA-256 (or Argon2id if available in the deployed runtime) with a unique random salt and a calibrated work factor; never store the PIN itself.
-3. Enforce server-side per-account and per-source rate limits. Return generic login errors to prevent account enumeration.
-4. Disable Supabase gateway JWT verification only when the function has its own complete opaque-session authentication on every protected route. Public registration/login/recovery routes must have strict input validation and rate limits.
-5. Update Flutter to store the opaque session token in platform secure storage, remove email/password UI, and route all relay/directory/friend requests through that token.
+1. Deploy the matching `gost-accounts` Edge Function source only after its CI checks and integration tests pass. The deployed function currently may lag behind this branch.
+2. Add collision-safe public-ID allocation with retry and unique-constraint handling.
+3. Implement public-ID rotation, contact lookup, friend creation and friend retention end-to-end.
+4. Add abuse protection beyond per-account lockout, including source/network controls at a trusted gateway layer, monitoring and alerting. Do not trust client-supplied forwarding headers as a source of identity.
+5. Design an authenticated, end-to-end encrypted Signal identity backup/transfer. A PIN reset or successful Supabase login alone does not recover Signal private keys.
 6. Migrate existing accounts and their Signal device/message references transactionally before removing the old Supabase Auth flow. Do not silently create a new identity for existing users.
-7. Test on two physical devices, including public-ID rotation and recovery, proving existing friend edges and Signal sessions still point to the same internal account UUID.
+7. Test registration, login, recovery, two-device key transfer and public-ID rotation on physical devices, proving existing friend edges and Signal sessions still point to the same internal account UUID.
 
-This migration is only the private data model foundation. It does not yet switch the running app or production Edge Function to PIN accounts. Do not deploy it to production until the matching authenticated Edge Function and client are ready.
+This remains a draft foundation, not a production-ready identity system.

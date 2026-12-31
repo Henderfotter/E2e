@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -63,7 +65,7 @@ class _SafetyRecoveryScreenState extends State<SafetyRecoveryScreen> {
             'Backupen kunde inte sparas. Kontrollera nyckeln och anslutningen och försök igen.');
       }
     } finally {
-      key?.fillRange(0, key.length, 0);
+      if (key != null) key.fillRange(0, key.length, 0);
       if (mounted) setState(() => _busy = false);
     }
   }

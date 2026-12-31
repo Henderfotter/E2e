@@ -12,6 +12,7 @@ abstract interface class GostKeyValueStore {
   Future<bool> containsKey({required String key});
   Future<Map<String, String>> readAll();
   Future<void> replaceAll(Map<String, String> values);
+  Future<void> close();
   void dispose();
 }
 
@@ -45,6 +46,9 @@ class FlutterGostKeyValueStore implements GostKeyValueStore {
       await _storage.write(key: entry.key, value: entry.value);
     }
   }
+
+  @override
+  Future<void> close() async => dispose();
 
   @override
   void dispose() {}
@@ -217,12 +221,16 @@ class ProfileScopedSecureStorage implements GostKeyValueStore {
       _locked(() => _saveUnlocked(Map<String, String>.from(values)));
 
   @override
-  void dispose() {
-    if (_disposed) return;
+  Future<void> close() async {
     _disposed = true;
     // Do not mutate key bytes while an in-flight AEAD operation is using them.
-    unawaited(_tail.whenComplete(() {
-      _key.fillRange(0, _key.length, 0);
-    }));
+    await _tail;
+    _key.fillRange(0, _key.length, 0);
+  }
+
+  @override
+  void dispose() {
+    if (_disposed) return;
+    unawaited(close());
   }
 }

@@ -1,7 +1,7 @@
 name: Build Gost Android APK
 # APK builds do not run the test suite.
-# Build-only validation after recovery source corrections. Tests remain deferred
-# until all three implementation parts are complete.
+# Build-only validation after Panic Mode safety gate integration. Tests remain
+# deferred until all three implementation parts are complete.
 
 on:
   workflow_dispatch:
@@ -19,6 +19,7 @@ on:
       - feature/random-id-pin-accounts
       - feature/duress-part-1-foundation
       - feature/duress-part-2-recovery
+      - feature/duress-part-3-panic-safety
 
 concurrency:
   group: gost-apk-${{ github.ref }}

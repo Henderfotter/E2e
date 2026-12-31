@@ -148,7 +148,21 @@ Deno.serve(async (req: Request) => {
         created_at: new Date(body.created_at).toISOString(),
         expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
       });
-      if (error) throw new Error("Relay rejected the message.");
+      if (error) {
+        // A sender may retry after a timeout even though the first insert
+        // succeeded. Treat the same authenticated envelope as accepted.
+        if (error.code !== "23505") throw new Error("Relay rejected the message.");
+        const { data: existing, error: lookupError } = await admin.from("messages")
+          .select("sender_id, recipient_id, ciphertext")
+          .eq("id", body.id)
+          .maybeSingle();
+        if (lookupError || !existing ||
+            existing.sender_id !== userId ||
+            existing.recipient_id !== body.recipient_id ||
+            existing.ciphertext !== body.ciphertext) {
+          throw new Error("Relay rejected the message.");
+        }
+      }
       return reply(202, { accepted: true, id: body.id });
     }
 

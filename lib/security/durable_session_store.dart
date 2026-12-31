@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -101,7 +102,7 @@ class DurableSessionStore implements SessionStore {
       limit: 1,
     );
     if (rows.isEmpty) return null;
-    final bytes = rows.single['record'] as List<int>;
+    final bytes = Uint8List.fromList(rows.single['record'] as List<int>);
     return SessionRecord.deserialize(bytes: bytes);
   }
 

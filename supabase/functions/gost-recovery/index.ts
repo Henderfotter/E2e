@@ -38,16 +38,45 @@ async function authenticate(req: Request) {
   return data.user;
 }
 
+function decodeBase64(value: unknown): Uint8Array | null {
+  if (typeof value !== "string" || value.length === 0 || value.length > 2_800_000) return null;
+  try {
+    const binary = atob(value);
+    if (btoa(binary).replace(/=+$/, "") !== value.replace(/=+$/, "")) return null;
+    return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+  } catch {
+    return null;
+  }
+}
+
 function validEnvelope(value: unknown, accountId: string, generation: number): value is Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const envelope = value as Record<string, unknown>;
-  return envelope.version === 1 &&
-    envelope.account_id === accountId &&
-    envelope.generation === generation &&
-    typeof envelope.salt === "string" &&
-    typeof envelope.nonce === "string" &&
-    typeof envelope.ciphertext === "string" &&
-    typeof envelope.tag === "string";
+  const keys = Object.keys(envelope).sort().join(",");
+  if (keys !== "account_id,ciphertext,generation,nonce,salt,tag,version" ||
+      envelope.version !== 1 ||
+      envelope.account_id !== accountId ||
+      envelope.generation !== generation) return false;
+  const salt = decodeBase64(envelope.salt);
+  const nonce = decodeBase64(envelope.nonce);
+  const ciphertext = decodeBase64(envelope.ciphertext);
+  const tag = decodeBase64(envelope.tag);
+  return salt?.length === 16 &&
+    nonce?.length === 12 &&
+    ciphertext !== null && ciphertext.length > 0 && ciphertext.length <= 2 * 1024 * 1024 &&
+    tag?.length === 16;
+}
+
+function envelopeCanonical(envelope: Record<string, unknown>): string {
+  return canonical({
+    version: envelope.version,
+    account_id: envelope.account_id,
+    generation: envelope.generation,
+    salt: envelope.salt,
+    nonce: envelope.nonce,
+    ciphertext: envelope.ciphertext,
+    tag: envelope.tag,
+  });
 }
 
 Deno.serve(async (req: Request) => {
@@ -68,7 +97,7 @@ Deno.serve(async (req: Request) => {
           !validEnvelope(envelope, user.id, generation)) {
         return reply(400, { error: "Invalid recovery envelope." });
       }
-      const serialized = canonical(envelope);
+      const serialized = envelopeCanonical(envelope);
       if (encoder.encode(serialized).length > 2 * 1024 * 1024) {
         return reply(413, { error: "Recovery envelope is too large." });
       }
@@ -91,7 +120,7 @@ Deno.serve(async (req: Request) => {
         .maybeSingle();
       if (error) throw new Error("Could not read recovery envelope.");
       if (!data) return reply(200, { exists: false });
-      const serialized = canonical(data.envelope);
+      const serialized = envelopeCanonical(data.envelope as Record<string, unknown>);
       const digest = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(serialized))));
       if (digest !== data.envelope_sha256) {
         return reply(500, { error: "Recovery envelope integrity check failed." });

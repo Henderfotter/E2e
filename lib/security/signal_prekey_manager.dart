@@ -77,13 +77,11 @@ class SignalPreKeyManager {
               .map((item) => item['id'])
               .whereType<int>()
               .toSet();
-          final existingKeys = await _storage.readAll();
-          for (final key in existingKeys.keys.where((key) => key.startsWith(_oneTimePreKeyPrefix))) {
-            final id = int.tryParse(key.substring(_oneTimePreKeyPrefix.length));
-            if (id == null || !allowedIds.contains(id)) {
-              await _storage.delete(key: key);
-            }
-          }
+          await _cleanupOldPreKeys(
+            allowedOneTimeIds: allowedIds,
+            signedId: signedId,
+            kyberId: kyberId,
+          );
           _publicBundle = decoded;
           return;
         }
@@ -97,8 +95,10 @@ class SignalPreKeyManager {
     final existingKeys = await _storage.readAll();
     if (existingKeys.keys.any((key) =>
         key.startsWith(_oneTimePreKeyPrefix) ||
-        key == _signedPreKeyStorageKey ||
-        key == _kyberPreKeyStorageKey)) {
+        key.startsWith(_signedPreKeyPrefix) ||
+        key.startsWith(_kyberPreKeyPrefix) ||
+        key == _legacySignedPreKeyStorageKey ||
+        key == _legacyKyberPreKeyStorageKey)) {
       throw StateError('Orphaned Signal pre-key material exists without a manifest. Recovery is required.');
     }
 

@@ -236,12 +236,29 @@ class GostRuntime {
   }
 
   Future<void> approveIncoming(PeerVerificationProposal proposal) async {
+    final session = Supabase.instance.client.auth.currentSession;
+    if (session == null) throw StateError('Du är inte inloggad.');
     final remote = ProtocolAddress(name: proposal.peerId, deviceId: 1);
-    final identity = PublicKey.deserialize(bytes: proposal.bundle.identityKey());
+    final directory = _directory(session.accessToken);
+    PreKeyBundle? currentBundle;
+    PublicKey? identity;
     try {
+      // The peer may have rotated keys while the approval dialog was open.
+      // Re-check the identity without claiming a one-time pre-key.
+      currentBundle = await directory.fetchBundle(
+        proposal.peerId,
+        claimPreKey: false,
+      );
+      if (base64Encode(currentBundle.identityKey()) !=
+          base64Encode(proposal.bundle.identityKey())) {
+        throw StateError('Kontaktens Signal-identitet ändrades under verifieringen. Börja om med ett nytt säkerhetsnummer.');
+      }
+      identity = PublicKey.deserialize(bytes: currentBundle.identityKey());
       await stores.saveIdentity(remote, identity);
     } finally {
-      identity.dispose();
+      identity?.dispose();
+      currentBundle?.dispose();
+      directory.close();
       _proposals.remove(proposal.peerId);
       proposal.dispose();
     }

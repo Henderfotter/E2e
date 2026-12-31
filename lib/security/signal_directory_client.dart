@@ -23,7 +23,7 @@ class SignalDirectoryClient {
 
   Future<void> publish(Map<String, dynamic> publicBundle) async {
     final response = await _client.put(
-      baseUri.resolve('/v1/devices/me/bundle'),
+      (baseUri.path.endsWith('/') ? baseUri : baseUri.replace(path: '${baseUri.path}/')).resolve('v1/devices/me/bundle'),
       headers: _headers,
       body: jsonEncode({'bundle': publicBundle}),
     );
@@ -35,7 +35,7 @@ class SignalDirectoryClient {
   Future<PreKeyBundle> fetchBundle(String userId, {bool claimPreKey = true}) async {
     if (userId.trim().isEmpty) throw ArgumentError('User ID is required.');
     final response = await _client.get(
-      baseUri.resolve('/v1/devices/${Uri.encodeComponent(userId)}/bundle').replace(
+      (baseUri.path.endsWith('/') ? baseUri : baseUri.replace(path: '${baseUri.path}/')).resolve('v1/devices/${Uri.encodeComponent(userId)}/bundle').replace(
         queryParameters: {'claim_prekey': claimPreKey.toString()},
       ),
       headers: _headers,

@@ -30,6 +30,16 @@ class CiphertextRelay {
     }
   }
 
+  Future<void> acknowledge(String messageId) async {
+    final response = await _client.delete(
+      _baseUri.resolve('/v1/messages/${Uri.encodeComponent(messageId)}'),
+      headers: _headers,
+    );
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw RelayException('Relay could not acknowledge message (${response.statusCode}).');
+    }
+  }
+
   Future<List<CiphertextEnvelope>> fetchInbox(String recipientDeviceId) async {
     if (recipientDeviceId.trim().isEmpty) throw ArgumentError('Recipient device ID cannot be empty.');
     final uri = _baseUri.resolve('/v1/messages/inbox').replace(

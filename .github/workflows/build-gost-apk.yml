@@ -11,6 +11,7 @@ on:
       - part-5-relay-server
       - integration-signal-relay
       - feature/random-id-pin-accounts
+      - feature/duress-part-1-foundation
 
 concurrency:
   group: gost-apk-${{ github.ref }}

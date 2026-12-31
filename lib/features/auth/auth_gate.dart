@@ -3,45 +3,341 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../theme/gost_theme.dart';
 import '../../security/gost_runtime.dart';
+import '../../security/duress/duress_vault_service.dart';
+import '../../security/duress/duress_profile_storage_context.dart';
+import '../../security/duress/safety_recovery_backup.dart';
+import '../../security/duress/safety_recovery_backup_service.dart';
+import '../../security/duress/safety_recovery_restore_screen.dart';
+import '../../security/duress/duress_vault_setup_screen.dart';
 import '../chat/presentation/chat_list_screen.dart';
 
 class AuthGate extends StatelessWidget {
-  const AuthGate({super.key});
+  const AuthGate({
+    super.key,
+    required this.requireLocalUnlock,
+    required this.onLocalLock,
+    required this.onLocalVaultCreated,
+  });
+
+  final bool requireLocalUnlock;
+  final VoidCallback onLocalLock;
+  final VoidCallback onLocalVaultCreated;
+
   @override
   Widget build(BuildContext context) {
-    final client=Supabase.instance.client;
+    final client = Supabase.instance.client;
     return StreamBuilder<AuthState>(
-      stream:client.auth.onAuthStateChange,
-      builder:(context,snapshot){
-        final session=snapshot.data?.session??client.auth.currentSession;
-        if(session==null)return const AuthScreen();
-        return _SignedInBootstrap(userId:session.user.id);
+      stream: client.auth.onAuthStateChange,
+      builder: (context, snapshot) {
+        final session = snapshot.data?.session ?? client.auth.currentSession;
+        if (session == null) {
+          if (requireLocalUnlock) {
+            WidgetsBinding.instance.addPostFrameCallback((_) => onLocalLock());
+            return const Scaffold(body: Center(child: CircularProgressIndicator()));
+          }
+          return const AuthScreen();
+        }
+        return _SignedInBootstrap(
+          userId: session.user.id,
+          onLocalVaultCreated: onLocalVaultCreated,
+          onLocalLock: onLocalLock,
+        );
       },
     );
   }
 }
+
 class _SignedInBootstrap extends StatefulWidget {
-  const _SignedInBootstrap({required this.userId});
+  const _SignedInBootstrap({
+    required this.userId,
+    required this.onLocalVaultCreated,
+    required this.onLocalLock,
+  });
   final String userId;
-  @override State<_SignedInBootstrap> createState()=>_SignedInBootstrapState();
+  final VoidCallback onLocalVaultCreated;
+  final VoidCallback onLocalLock;
+  @override
+  State<_SignedInBootstrap> createState() => _SignedInBootstrapState();
 }
-class _SignedInBootstrapState extends State<_SignedInBootstrap>{
+
+class _SignedInBootstrapState extends State<_SignedInBootstrap> {
+  bool _checkingVault = true;
+  bool _needsRestoreChoice = false;
+  String? _publicId;
+  String? _bootstrapError;
   late Future<void> _activation;
-  @override void initState(){super.initState();_activation=GostRuntime.instance.activate(widget.userId);}
-  @override void didUpdateWidget(covariant _SignedInBootstrap old){super.didUpdateWidget(old);if(old.userId!=widget.userId)_activation=GostRuntime.instance.activate(widget.userId);}
-  @override Widget build(BuildContext context)=>FutureBuilder<void>(
-    future:_activation,
-    builder:(context,snapshot){
-      if(snapshot.connectionState!=ConnectionState.done)return const Scaffold(body:Center(child:CircularProgressIndicator()));
-      if(snapshot.hasError)return Scaffold(appBar:AppBar(title:const Text('Gost kunde inte starta')),body:Center(child:Padding(padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[Text('${snapshot.error}',textAlign:TextAlign.center),const SizedBox(height:16),FilledButton(onPressed:()=>setState(()=>_activation=GostRuntime.instance.activate(widget.userId)),child:const Text('Försök igen')),TextButton(onPressed:()=>Supabase.instance.client.auth.signOut(),child:const Text('Logga ut'))]))));
-      return ChatListScreen(userId:widget.userId);
+
+  Future<void> _activateRealProfile() async {
+    await GostRuntime.instance.initialize(
+      storage: DuressProfileStorageContext.instance.storage,
+    );
+    if (!mounted) {
+      GostRuntime.instance.deactivate();
+      return;
+    }
+    await GostRuntime.instance.activate(widget.userId);
+  }
+
+  Future<void> _prepare() async {
+    try {
+      final state = await DuressVaultService.instance.inspect();
+      if (state == DuressVaultState.empty) {
+        final response = await Supabase.instance.client.functions.invoke(
+          'gost-accounts',
+          body: const <String, String>{'action': 'me'},
+        );
+        if (response.status < 200 || response.status >= 300) {
+          throw StateError('Kontots Gost-ID kunde inte hämtas.');
+        }
+        final data = Map<String, dynamic>.from(response.data as Map);
+        final id = data['public_id'];
+        if (id is! String || id.isEmpty) {
+          throw StateError('Kontot saknar ett giltigt Gost-ID.');
+        }
+        if (mounted) {
+          setState(() {
+            _publicId = id;
+            _checkingVault = false;
+          });
+        }
+        return;
+      }
+      if (state == DuressVaultState.interrupted) {
+        throw StateError('En ofärdig lokal konfiguration finns. Gå tillbaka till låsskärmen.');
+      }
+      final restorePending = await DuressProfileStorageContext.instance.storage
+          .read(key: 'gost.recovery.restore_pending');
+      if (restorePending == 'true') {
+        if (mounted) {
+          setState(() {
+            _needsRestoreChoice = true;
+            _checkingVault = false;
+          });
+        }
+        return;
+      }
+      _activation = _activateRealProfile();
+      await _activation;
+      if (mounted) setState(() => _checkingVault = false);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _bootstrapError = 'Gost kunde inte starta säkert. Inga lokala valvfiler har raderats.';
+          _checkingVault = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _createLocalVault(String primaryPin, String decoyPin) async {
+    final id = _publicId;
+    if (id == null) throw StateError('Gost-ID saknas.');
+    final response = await Supabase.instance.client.functions.invoke(
+      'gost-accounts',
+      body: <String, String>{
+        'action': 'login',
+        'public_id': id,
+        'pin': primaryPin,
+      },
+    );
+    if (response.status < 200 || response.status >= 300) {
+      throw StateError('Primär PIN kunde inte verifieras mot kontot.');
+    }
+    final data = Map<String, dynamic>.from(response.data as Map);
+    final tokenHash = data['token_hash'];
+    if (tokenHash is! String || tokenHash.isEmpty) {
+      throw StateError('Kontoinloggningen kunde inte slutföras.');
+    }
+    await Supabase.instance.client.auth.verifyOTP(
+      tokenHash: tokenHash,
+      type: OtpType.magiclink,
+    );
+    await DuressVaultService.instance.create(
+      primaryPin: primaryPin,
+      decoyPin: decoyPin,
+      publicId: id,
+    );
+    final opened = await DuressVaultService.instance.unlock(primaryPin);
+    if (opened.status != DuressUnlockStatus.opened ||
+        opened.blobKey == null ||
+        opened.storageBlobName == null) {
+      opened.dispose();
+      throw StateError('The newly created local profile could not be opened.');
+    }
+    DuressProfileStorageContext.instance.activate(
+      blobKey: opened.blobKey!,
+      storageBlobName: opened.storageBlobName!,
+    );
+    opened.dispose();
+    await DuressProfileStorageContext.instance.storage.write(
+      key: 'gost.recovery.restore_pending',
+      value: 'true',
+    );
+    widget.onLocalVaultCreated();
+    if (!mounted) return;
+    setState(() {
+      _checkingVault = false;
+      _needsRestoreChoice = true;
+      _publicId = null;
+      _bootstrapError = null;
     });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _activation = Future<void>.value();
+    _prepare();
+  }
+
+  @override
+  void didUpdateWidget(covariant _SignedInBootstrap old) {
+    super.didUpdateWidget(old);
+    if (old.userId != widget.userId) {
+      _checkingVault = true;
+      _publicId = null;
+      _bootstrapError = null;
+      _prepare();
+    }
+  }
+
+  Future<void> _restoreProfile(String rawKey) async {
+    final key = SafetyRecoveryKey.decode(rawKey);
+    try {
+      await SafetyRecoveryBackupService.instance.restoreToActiveProfile(
+        recoveryKey: key,
+      );
+    } finally {
+      key.fillRange(0, key.length, 0);
+    }
+    await _finishLocalProfileActivation();
+  }
+
+  Future<void> _startFreshProfile() async {
+    await DuressProfileStorageContext.instance.storage.write(
+      key: 'gost.recovery.restore_decided',
+      value: 'true',
+    );
+    await DuressProfileStorageContext.instance.storage.delete(
+      key: 'gost.recovery.restore_pending',
+    );
+    await _finishLocalProfileActivation();
+  }
+
+  Future<void> _finishLocalProfileActivation() async {
+    if (!mounted) return;
+    setState(() {
+      _checkingVault = true;
+      _needsRestoreChoice = false;
+      _bootstrapError = null;
+    });
+    try {
+      _activation = _activateRealProfile();
+      await _activation;
+      if (mounted) setState(() => _checkingVault = false);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _checkingVault = false;
+          _bootstrapError = 'Gost kunde inte aktivera den återställda profilen. Lås upp igen och försök.';
+        });
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_checkingVault) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (_bootstrapError != null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Gost kunde inte starta')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(_bootstrapError!, textAlign: TextAlign.center),
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: () => setState(() {
+                    _checkingVault = true;
+                    _bootstrapError = null;
+                    _prepare();
+                  }),
+                  child: const Text('Försök igen'),
+                ),
+                TextButton(
+                  onPressed: () => Supabase.instance.client.auth.signOut(),
+                  child: const Text('Logga ut'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    if (_needsRestoreChoice) {
+      return SafetyRecoveryRestoreScreen(
+        onRestore: _restoreProfile,
+        onStartFresh: _startFreshProfile,
+      );
+    }
+    if (_publicId != null) {
+      return DuressVaultSetupScreen(
+        publicId: _publicId!,
+        onCreate: _createLocalVault,
+      );
+    }
+    return FutureBuilder<void>(
+      future: _activation,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Scaffold(body: Center(child: CircularProgressIndicator()));
+        }
+        if (snapshot.hasError) {
+          return Scaffold(
+            appBar: AppBar(title: const Text('Gost kunde inte starta')),
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('Gost kunde inte starta den riktiga profilen.'),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: () => setState(() {
+                        _activation = _activateRealProfile();
+                      }),
+                      child: const Text('Försök igen'),
+                    ),
+                    TextButton(
+                      onPressed: () => Supabase.instance.client.auth.signOut(),
+                      child: const Text('Logga ut'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
+        return ChatListScreen(
+          userId: widget.userId,
+          onLocalLock: widget.onLocalLock,
+        );
+      },
+    );
+  }
 }
 
 enum _AuthMode { login, register, recover }
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
-  @override State<AuthScreen> createState()=>_AuthScreenState();
+  @override State<AuthScreen> createState() => _AuthScreenState();
 }
 class _AuthScreenState extends State<AuthScreen>{
   final _id=TextEditingController(),_pin=TextEditingController(),_recovery=TextEditingController();

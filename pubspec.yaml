@@ -12,6 +12,9 @@ dependencies:
   http: ^1.3.0
   flutter_secure_storage: ^10.0.0
   supabase_flutter: ^2.0.0
+  duress:
+    path: third_party/duress-dart-0.1.0-alpha.11
+  cryptography: ^2.7.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

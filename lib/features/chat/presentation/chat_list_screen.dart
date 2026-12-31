@@ -7,8 +7,13 @@ import 'conversation_screen.dart';
 import '../../settings/presentation/settings_screen.dart';
 
 class ChatListScreen extends StatefulWidget {
-  const ChatListScreen({super.key, required this.userId});
+  const ChatListScreen({
+    super.key,
+    required this.userId,
+    this.onLocalLock,
+  });
   final String userId;
+  final VoidCallback? onLocalLock;
   @override
   State<ChatListScreen> createState() => _ChatListScreenState();
 }
@@ -86,9 +91,12 @@ class _ChatListScreenState extends State<ChatListScreen> {
         title: const Text('Gost', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 28)),
         actions: [
           IconButton(tooltip: 'Inställningar', onPressed: () => Navigator.push(context,
-            MaterialPageRoute<void>(builder: (_) => const SettingsScreen())), icon: const Icon(Icons.settings_outlined)),
-          IconButton(tooltip: 'Logga ut', onPressed: () => Supabase.instance.client.auth.signOut(),
-            icon: const Icon(Icons.logout)),
+            MaterialPageRoute<void>(builder: (_) => SettingsScreen(onLocalLock: widget.onLocalLock))), icon: const Icon(Icons.settings_outlined)),
+          IconButton(
+            tooltip: 'Lås Gost',
+            onPressed: widget.onLocalLock ?? () => Supabase.instance.client.auth.signOut(),
+            icon: const Icon(Icons.lock_outline),
+          ),
           const SizedBox(width: 8),
         ],
       ),

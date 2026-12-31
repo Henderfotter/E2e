@@ -1,49 +1,67 @@
 import 'dart:convert';
-import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../../security/duress/duress_profile_storage_context.dart';
+import '../../../security/gost_key_value_store.dart';
+
+/// All user chat metadata is stored inside the currently unlocked vault
+/// profile's authenticated-encryption envelope. No global preferences.
 class LocalChatStore {
   LocalChatStore._();
+
   static final LocalChatStore instance = LocalChatStore._();
+
   static const _contactsKey = 'gost.contacts.v1';
   static const _messagesKey = 'gost.messages.v1';
   static const _settingsKey = 'gost.settings.v1';
+
+  GostKeyValueStore get _storage => DuressProfileStorageContext.instance.storage;
+
   Future<List<Map<String, dynamic>>> contacts() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_contactsKey);
+    final raw = await _storage.read(key: _contactsKey);
     if (raw == null) {
-      const emptyContacts = <Map<String, dynamic>>[];
-      await prefs.setString(_contactsKey, jsonEncode(emptyContacts));
-      return emptyContacts;
+      const empty = <Map<String, dynamic>>[];
+      await _storage.write(key: _contactsKey, value: jsonEncode(empty));
+      return empty;
     }
     return _decodeList(raw);
   }
-  Future<void> saveContacts(List<Map<String, dynamic>> value) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_contactsKey, jsonEncode(value));
-  }
+
+  Future<void> saveContacts(List<Map<String, dynamic>> value) =>
+      _storage.write(key: _contactsKey, value: jsonEncode(value));
+
   Future<List<Map<String, dynamic>>> messages(String contactId) async {
-    final prefs = await SharedPreferences.getInstance();
-    final all = _decodeMap(prefs.getString(_messagesKey));
+    final raw = await _storage.read(key: _messagesKey);
+    final all = _decodeMap(raw);
     return List<Map<String, dynamic>>.from(all[contactId] as List? ?? const []);
   }
-  Future<void> saveMessages(String contactId, List<Map<String, dynamic>> messages) async {
-    final prefs = await SharedPreferences.getInstance();
-    final all = _decodeMap(prefs.getString(_messagesKey));
+
+  Future<void> saveMessages(
+    String contactId,
+    List<Map<String, dynamic>> messages,
+  ) async {
+    final raw = await _storage.read(key: _messagesKey) as String?;
+    final all = _decodeMap(raw);
     all[contactId] = messages;
-    await prefs.setString(_messagesKey, jsonEncode(all));
+    await _storage.write(key: _messagesKey, value: jsonEncode(all));
   }
+
   Future<Map<String, dynamic>> settings() async {
-    final prefs = await SharedPreferences.getInstance();
-    return _decodeMap(prefs.getString(_settingsKey));
+    final raw = await _storage.read(key: _settingsKey);
+    return _decodeMap(raw);
   }
-  Future<void> saveSettings(Map<String, dynamic> value) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_settingsKey, jsonEncode(value));
-  }
+
+  Future<void> saveSettings(Map<String, dynamic> value) =>
+      _storage.write(key: _settingsKey, value: jsonEncode(value));
+
   List<Map<String, dynamic>> _decodeList(String raw) {
     final decoded = jsonDecode(raw);
     if (decoded is! List) return [];
-    return decoded.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+    return decoded
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
   }
+
   Map<String, dynamic> _decodeMap(String? raw) {
     if (raw == null || raw.isEmpty) return {};
     final decoded = jsonDecode(raw);

@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../theme/gost_theme.dart';
 import '../../chat/data/local_chat_store.dart';
+import '../../../security/duress/safety_recovery_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key});
+  const SettingsScreen({super.key, this.onLocalLock});
+  final VoidCallback? onLocalLock;
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
@@ -45,6 +47,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         const Divider(height: 24),
         const _SectionTitle('SÄKERHET'),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.key_outlined, color: GostTheme.accent),
+          title: const Text('Safety Recovery Key'),
+          subtitle: const Text('Skapa en separat krypterad återställningsbackup. Nyckeln sparas inte av Gost.'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(builder: (_) => const SafetyRecoveryScreen()),
+          ),
+        ),
+        const ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(Icons.warning_amber_outlined, color: GostTheme.muted),
+          title: Text('Panic Mode'),
+          subtitle: Text('Avstängt tills Safety Recovery har verifierats på en annan fysisk enhet.'),
+        ),
         const ListTile(
           contentPadding: EdgeInsets.zero,
           leading: Icon(Icons.lock_outline, color: GostTheme.accent),
@@ -55,7 +74,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           contentPadding: EdgeInsets.zero,
           leading: Icon(Icons.key_outlined, color: GostTheme.accent),
           title: Text('Nyckellagring'),
-          subtitle: Text('Nycklar och sessionsdata sparas i plattformens säkra lagring. Transaktions- och återställningsskydd måste verifieras före produktionsbruk.'),
+          subtitle: Text('Signal-nycklar, sessioner och chattdata är krypterade separat per lokal vault-profil. Android Keystore skyddar profilnyckeln.'),
         ),
         const SizedBox(height: 24),
         const _SectionTitle('OM GOST'),
@@ -68,8 +87,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const SizedBox(height: 20),
         OutlinedButton.icon(
           onPressed: () async {
-            await Supabase.instance.client.auth.signOut();
-            if (context.mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+            final lock = widget.onLocalLock;
+            if (lock != null) {
+              lock();
+            } else {
+              await Supabase.instance.client.auth.signOut();
+              if (context.mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+            }
           },
           icon: const Icon(Icons.logout),
           label: const Text('Logga ut'),

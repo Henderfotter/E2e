@@ -10,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../features/transport/ciphertext_envelope.dart';
 import '../features/transport/ciphertext_relay.dart';
 import 'secure_signal_stores.dart';
+import 'gost_key_value_store.dart';
 import 'signal_directory_client.dart';
 import 'signal_identity_vault.dart';
 import 'signal_messaging_service.dart';
@@ -20,19 +21,67 @@ class GostRuntime {
   static final GostRuntime instance = GostRuntime._();
 
   static const relayUrl = String.fromEnvironment('GOST_RELAY_URL', defaultValue: GostAppConfig.relayUrl);
-  final SignalIdentityVault identityVault = SignalIdentityVault();
-  final SignalPreKeyManager preKeyManager = SignalPreKeyManager();
-  late final SecureSignalStores stores = SecureSignalStores(identityVault: identityVault);
-  final SecureConversationStore conversations = SecureConversationStore();
+  SignalIdentityVault? _identityVault;
+  SignalPreKeyManager? _preKeyManager;
+  SecureSignalStores? _stores;
+  SecureConversationStore? _conversations;
+  GostKeyValueStore? _storage;
+  SignalIdentityVault get identityVault =>
+      _identityVault ?? (throw StateError('Profile storage is not initialized.'));
+  SignalPreKeyManager get preKeyManager =>
+      _preKeyManager ?? (throw StateError('Profile storage is not initialized.'));
+  SecureSignalStores get stores =>
+      _stores ?? (throw StateError('Profile storage is not initialized.'));
+  SecureConversationStore get conversations =>
+      _conversations ?? (throw StateError('Profile storage is not initialized.'));
   SignalMessagingService? _messaging;
   String? _userId;
   final Map<String, PeerVerificationProposal> _proposals = {};
 
   bool get isConfigured => relayUrl.isNotEmpty;
 
-  Future<void> initialize() async {
-    await identityVault.initialize();
-    await preKeyManager.initialize(identityVault: identityVault);
+  Future<void> initialize({required GostKeyValueStore storage}) async {
+    if (_identityVault?.isReady == true && identical(_storage, storage)) return;
+    if (_identityVault != null) deactivate(disposeStorage: false);
+    _storage = storage;
+    _identityVault = SignalIdentityVault(keyValueStore: storage);
+    _preKeyManager = SignalPreKeyManager(keyValueStore: storage);
+    _stores = SecureSignalStores(
+      identityVault: identityVault,
+      keyValueStore: storage,
+    );
+    _conversations = SecureConversationStore(keyValueStore: storage);
+    try {
+      await identityVault.initialize();
+      await preKeyManager.initialize(identityVault: identityVault);
+    } catch (_) {
+      deactivate(disposeStorage: false);
+      rethrow;
+    }
+  }
+
+  Future<void> rotateRestoredPreKeys() async {
+    await preKeyManager.rotateAfterRestore(identityVault: identityVault);
+  }
+
+  /// Drop in-memory Signal identity material and pending proposals when the
+  /// local duress gate locks. Persistent encrypted records remain on disk.
+  void deactivate({bool disposeStorage = true}) {
+    for (final proposal in _proposals.values) {
+      proposal.dispose();
+    }
+    _proposals.clear();
+    _messaging = null;
+    _userId = null;
+    _identityVault?.dispose();
+    _identityVault = null;
+    _preKeyManager = null;
+    _stores = null;
+    _conversations = null;
+    if (disposeStorage) {
+      _storage?.dispose();
+      _storage = null;
+    }
   }
 
   Future<void> activate(String userId) async {
@@ -270,9 +319,11 @@ class PeerVerificationRequired implements Exception {
 }
 
 class SecureConversationStore {
-  SecureConversationStore({FlutterSecureStorage? storage})
-      : _storage = storage ?? const FlutterSecureStorage();
-  final FlutterSecureStorage _storage;
+  SecureConversationStore({
+    FlutterSecureStorage? storage,
+    GostKeyValueStore? keyValueStore,
+  }) : _storage = keyValueStore ?? FlutterGostKeyValueStore(storage: storage);
+  final GostKeyValueStore _storage;
 
   String _key(String contactId) => 'gost.conversation.secure.v1.${base64Url.encode(utf8.encode(contactId))}';
 

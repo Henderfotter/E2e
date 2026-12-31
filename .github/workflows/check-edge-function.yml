@@ -5,6 +5,7 @@ on:
     branches:
       - integration-signal-relay
       - feature/random-id-pin-accounts
+      - feature/duress-part-1-foundation
     paths:
       - "supabase/functions/**"
       - "supabase/migrations/**"
@@ -26,3 +27,6 @@ jobs:
         run: deno check --config supabase/functions/gost-relay/deno.json supabase/functions/gost-relay/index.ts
       - name: Type-check Gost accounts Edge Function
         run: deno check --config supabase/functions/gost-accounts/deno.json supabase/functions/gost-accounts/index.ts
+
+      - name: Type-check Gost recovery Edge Function
+        run: deno check --config supabase/functions/gost-recovery/deno.json supabase/functions/gost-recovery/index.ts

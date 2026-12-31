@@ -5,6 +5,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:libsignal/libsignal.dart';
 
 import 'signal_identity_vault.dart';
+import 'gost_key_value_store.dart';
 
 /// Secure-storage-backed implementations of libsignal's direct-message stores.
 ///
@@ -17,10 +18,11 @@ class SecureSignalStores implements SessionStore, IdentityKeyStore,
   SecureSignalStores({
     required this.identityVault,
     FlutterSecureStorage? storage,
-  }) : storage = storage ?? const FlutterSecureStorage();
+    GostKeyValueStore? keyValueStore,
+  }) : storage = keyValueStore ?? FlutterGostKeyValueStore(storage: storage);
 
   final SignalIdentityVault identityVault;
-  final FlutterSecureStorage storage;
+  final GostKeyValueStore storage;
 
   static const _sessionPrefix = 'gost.signal.session.v1.';
   static const _remoteIdentityPrefix = 'gost.signal.remote-identity.v1.';

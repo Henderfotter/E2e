@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gost/features/transport/ciphertext_envelope.dart';
 import 'package:gost/features/transport/ciphertext_relay.dart';
@@ -9,7 +11,7 @@ void main() {
       id: 'm-1',
       senderId: 'device-a',
       recipientId: 'device-b',
-      ciphertext: [0, 1, 2, 127, 255],
+      ciphertext: Uint8List.fromList([0, 1, 2, 127, 255]),
       createdAt: DateTime.utc(2026, 12, 31),
     );
     final decoded = CiphertextEnvelope.fromJson(original.toJson());

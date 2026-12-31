@@ -87,18 +87,7 @@ jobs:
             test -s build/app/outputs/flutter-apk/app-debug.apk
             adb install -r build/app/outputs/flutter-apk/app-debug.apk
             adb shell monkey -p com.example.gost 1
-            for attempt in $(seq 1 30); do
-              if adb shell pidof com.example.gost >/dev/null 2>&1; then
-                echo "Gost process is running in the emulator."
-                break
-              fi
-              if [ "$attempt" -eq 30 ]; then
-                echo "Gost did not start."
-                adb logcat -d -t 2000
-                exit 1
-              fi
-              sleep 2
-            done
+            for attempt in $(seq 1 30); do if adb shell pidof com.example.gost >/dev/null 2>&1; then echo "Gost process is running in the emulator."; break; fi; if [ "$attempt" -eq 30 ]; then echo "Gost did not start."; adb logcat -d -t 2000; exit 1; fi; sleep 2; done
             sleep 10
             if ! adb shell pidof com.example.gost >/dev/null 2>&1; then
               echo "Gost process exited after launch."

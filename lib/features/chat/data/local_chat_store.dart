@@ -39,7 +39,7 @@ class LocalChatStore {
     String contactId,
     List<Map<String, dynamic>> messages,
   ) async {
-    final raw = await _storage.read(key: _messagesKey) as String?;
+    final raw = await _storage.read(key: _messagesKey);
     final all = _decodeMap(raw);
     all[contactId] = messages;
     await _storage.write(key: _messagesKey, value: jsonEncode(all));

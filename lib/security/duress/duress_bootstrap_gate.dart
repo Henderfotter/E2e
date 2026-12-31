@@ -134,8 +134,10 @@ class _DuressBootstrapGateState extends State<DuressBootstrapGate> {
     _idleTimer = null;
     final generation = ++_generation;
     Navigator.of(context).popUntil((route) => route.isFirst);
+    _pin.clear();
     setState(() {
       _busy = true;
+      _vaultState = null;
       _onlineAuth = false;
       _decoyOpen = false;
       _error = null;

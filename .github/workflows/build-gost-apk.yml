@@ -85,6 +85,7 @@ jobs:
         run: flutter test --reporter expanded
 
       - name: Configure persistent Android release signing
+        if: github.ref != 'refs/heads/staging/gost-startup-fix' && github.head_ref != 'staging/gost-startup-fix'
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -93,9 +94,11 @@ jobs:
         run: bash tool/configure_android_signing.sh
 
       - name: Build release APK
+        if: github.ref != 'refs/heads/staging/gost-startup-fix' && github.head_ref != 'staging/gost-startup-fix'
         run: flutter build apk --release
 
       - name: Upload Gost APK
+        if: github.ref != 'refs/heads/staging/gost-startup-fix' && github.head_ref != 'staging/gost-startup-fix'
         uses: actions/upload-artifact@v7
         with:
           name: gost-duress-integration

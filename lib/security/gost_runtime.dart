@@ -198,6 +198,7 @@ class GostRuntime {
     final pending = <PeerVerificationProposal>[];
     try {
       final envelopes = await relay.fetchInbox(userId);
+      final pendingIds = <String>{};
       for (final envelope in envelopes) {
         if (await conversations.containsMessage(envelope.senderId, envelope.id)) continue;
         final remote = ProtocolAddress(name: envelope.senderId, deviceId: 1);

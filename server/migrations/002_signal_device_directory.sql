@@ -30,3 +30,10 @@ CREATE TABLE IF NOT EXISTS used_one_time_prekeys (
   used_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (user_id, prekey_id)
 );
+
+-- Public key material is served by the authenticated relay API, not directly
+-- through PostgREST. Private key material is never stored in these tables.
+ALTER TABLE devices ENABLE ROW LEVEL SECURITY;
+ALTER TABLE one_time_prekeys ENABLE ROW LEVEL SECURITY;
+ALTER TABLE used_one_time_prekeys ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE devices, one_time_prekeys, used_one_time_prekeys FROM anon, authenticated;

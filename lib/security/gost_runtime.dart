@@ -183,8 +183,14 @@ class GostRuntime {
     }
   }
 
-  Future<bool> isPeerVerified(String peerId) async =>
-      await stores.getIdentity(ProtocolAddress(name: peerId, deviceId: 1)) != null;
+  Future<bool> isPeerVerified(String peerId) async {
+    final identity = await stores.getIdentity(
+      ProtocolAddress(name: peerId, deviceId: 1),
+    );
+    if (identity == null) return false;
+    identity.dispose();
+    return true;
+  }
 
   Future<void> confirmOutgoing(PeerVerificationProposal proposal) async {
     final messaging = _messaging;
@@ -193,25 +199,24 @@ class GostRuntime {
       throw StateError('Gost är inte ansluten.');
     }
     final remote = ProtocolAddress(name: proposal.peerId, deviceId: 1);
-    final identity = PublicKey.deserialize(bytes: proposal.bundle.identityKey());
-    try {
-      await stores.saveIdentity(remote, identity);
-    } finally {
-      identity.dispose();
-    }
 
-    // Do not consume a one-time pre-key before the user has verified the
-    // safety number. Fetch a fresh bundle only after explicit approval.
+    // Re-fetch and compare before persisting the identity or consuming a
+    // one-time pre-key. If the bundle changed while the dialog was open, do
+    // not pin the stale identity that the user did not actually approve.
     final directory = _directory(session.accessToken);
     PreKeyBundle? bundle;
+    PublicKey? identity;
     try {
       bundle = await directory.fetchBundle(proposal.peerId, claimPreKey: true);
       if (base64Encode(bundle.identityKey()) !=
           base64Encode(proposal.bundle.identityKey())) {
         throw StateError('Kontaktens Signal-identitet ändrades under verifieringen. Börja om med ett nytt säkerhetsnummer.');
       }
+      identity = PublicKey.deserialize(bytes: bundle.identityKey());
+      await stores.saveIdentity(remote, identity);
       await messaging.establishSession(remote, bundle);
     } finally {
+      identity?.dispose();
       bundle?.dispose();
       directory.close();
       _proposals.remove(proposal.peerId);
@@ -222,10 +227,13 @@ class GostRuntime {
   Future<void> approveIncoming(PeerVerificationProposal proposal) async {
     final remote = ProtocolAddress(name: proposal.peerId, deviceId: 1);
     final identity = PublicKey.deserialize(bytes: proposal.bundle.identityKey());
-    await stores.saveIdentity(remote, identity);
-    identity.dispose();
-    _proposals.remove(proposal.peerId);
-    proposal.dispose();
+    try {
+      await stores.saveIdentity(remote, identity);
+    } finally {
+      identity.dispose();
+      _proposals.remove(proposal.peerId);
+      proposal.dispose();
+    }
   }
 
   void discardProposal(PeerVerificationProposal proposal) {

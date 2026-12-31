@@ -4,9 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../app_config.dart';
+import '../gost_runtime.dart';
 import '../../theme/gost_theme.dart';
 import '../auth/auth_gate.dart';
-import 'duress_device_secret.dart';
 import 'duress_vault_service.dart';
 
 bool _supabaseReady = false;
@@ -70,8 +70,9 @@ class _DuressBootstrapGateState extends State<DuressBootstrapGate> {
       _onlineAuth = false;
       _busy = false;
     });
-    if (wasOnline && _supabaseReady) {
-      unawaited(_signOutAndReloadVault());
+    if (wasOnline) {
+      GostRuntime.instance.deactivate();
+      if (_supabaseReady) unawaited(_signOutAndReloadVault());
     }
   }
 

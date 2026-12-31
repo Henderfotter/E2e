@@ -160,12 +160,15 @@ class SafetyRecoveryBackupService {
     if (registration == null || registration < 1 || registration > 16384) {
       throw StateError('The recovery snapshot contains an invalid registration ID.');
     }
-    final identityBytes = base64Decode(records['gost.signal.identity.v1']!);
+    final identityBytes = Uint8List.fromList(
+      base64Decode(records['gost.signal.identity.v1']!),
+    );
     if (identityBytes.isEmpty) throw StateError('The Signal identity snapshot is empty.');
 
     await LibSignal.init();
-    final identity = IdentityKeyPair.deserialize(bytes: identityBytes);
+    IdentityKeyPair? identity;
     try {
+      identity = IdentityKeyPair.deserialize(bytes: identityBytes);
       final manifest = jsonDecode(records['gost.signal.prekeys.public.v1']!);
       if (manifest is! Map ||
           manifest['version'] != 1 ||
@@ -203,7 +206,8 @@ class SafetyRecoveryBackupService {
         throw StateError('The signed or post-quantum private pre-key is missing.');
       }
     } finally {
-      identity.dispose();
+      identity?.dispose();
+      identityBytes.fillRange(0, identityBytes.length, 0);
     }
   }
 }

@@ -17,6 +17,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   List<Map<String, dynamic>> _messages = [];
   bool _loading = true;
   bool _refreshing = false;
+  bool _refreshQueued = false;
   bool _sending = false;
   bool _verifying = false;
   bool _verified = false;
@@ -92,7 +93,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
   Future<void> _refresh() async {
     // The timer, manual refresh and post-send refresh can overlap. Serialize
     // inbox processing so one ciphertext/pre-key is never handled twice.
-    if (_refreshing || _verifying) return;
+    if (_verifying) return;
+    if (_refreshing) {
+      _refreshQueued = true;
+      return;
+    }
     _refreshing = true;
     try {
       final proposals = await GostRuntime.instance.receive();
@@ -121,6 +126,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
       setState(() { _loading = false; _error = error.toString(); });
     } finally {
       _refreshing = false;
+      if (_refreshQueued && mounted) {
+        _refreshQueued = false;
+        unawaited(_refresh());
+      }
     }
   }
 

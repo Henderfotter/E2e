@@ -20,6 +20,7 @@ class DurableSessionStore implements SessionStore {
 
   static const _databaseName = 'gost_signal_sessions.db';
   static const _passwordKey = 'gost.signal.session-db-password.v1';
+  static const _readyKey = 'gost.signal.session-db-ready.v1';
   static const _legacySessionPrefix = 'gost.signal.session.v1.';
   static const _table = 'signal_sessions';
 
@@ -35,13 +36,21 @@ class DurableSessionStore implements SessionStore {
     final databasePath = p.join(directory, _databaseName);
     final databaseFile = File(databasePath);
     final savedPassword = await _secureStorage.read(key: _passwordKey);
+    final wasReady = await _secureStorage.read(key: _readyKey) == '1';
 
     // Never silently generate a new key for an existing encrypted database:
     // that would turn a key-store failure into apparent data loss.
-    if (savedPassword == null && await databaseFile.exists()) {
+    final databaseExists = await databaseFile.exists();
+    if (savedPassword == null && databaseExists) {
       throw StateError(
         'Gost session database exists but its encryption key is missing. '
         'Refusing to overwrite or reset Signal ratchet state.',
+      );
+    }
+    if (wasReady && !databaseExists) {
+      throw StateError(
+        'Gost session database is missing after prior initialization. '
+        'Refusing to recreate ratchet state from an empty database.',
       );
     }
 
@@ -77,6 +86,10 @@ class DurableSessionStore implements SessionStore {
         ''');
       },
     );
+    await _secureStorage.write(key: _readyKey, value: '1');
+    if (await _secureStorage.read(key: _readyKey) != '1') {
+      throw StateError('Could not persist the Gost session database marker.');
+    }
     await _migrateLegacySessionRecords();
   }
 
@@ -104,7 +117,8 @@ class DurableSessionStore implements SessionStore {
       }
       final bytes = base64Decode(entry.value);
       // Validate before copying any legacy record into the new database.
-      SessionRecord.deserialize(bytes: bytes);
+      final validatedRecord = SessionRecord.deserialize(bytes: bytes);
+      validatedRecord.dispose();
       migrated.add({
         'name': name,
         'device_id': deviceId,

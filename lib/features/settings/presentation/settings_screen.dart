@@ -4,6 +4,7 @@ import '../../../theme/gost_theme.dart';
 import '../../chat/data/local_chat_store.dart';
 import '../../../security/duress/safety_recovery_screen.dart';
 import '../../../security/duress/local_data_reset_dialog.dart';
+import '../../../security/duress/panic_mode_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
@@ -78,11 +79,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ),
         ),
-        const ListTile(
+        ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: Icon(Icons.warning_amber_outlined, color: GostTheme.muted),
-          title: Text('Panic Mode'),
-          subtitle: Text('Avstängt tills Safety Recovery har verifierats på en annan fysisk enhet.'),
+          leading: const Icon(Icons.warning_amber_outlined, color: GostTheme.muted),
+          title: const Text('Panic Mode'),
+          subtitle: const Text('Avstängt tills Safety Recovery har verifierats på en annan fysisk enhet.'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(builder: (_) => const PanicModeScreen()),
+          ),
         ),
         const ListTile(
           contentPadding: EdgeInsets.zero,

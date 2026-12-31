@@ -120,14 +120,19 @@ Deno.serve(async (req: Request) => {
         .maybeSingle();
       if (error) throw new Error("Could not read recovery envelope.");
       if (!data) return reply(200, { exists: false });
-      const serialized = envelopeCanonical(data.envelope as Record<string, unknown>);
+      const generation = Number(data.generation);
+      if (!Number.isSafeInteger(generation) ||
+          !validEnvelope(data.envelope, user.id, generation)) {
+        return reply(500, { error: "Recovery envelope metadata is invalid." });
+      }
+      const serialized = envelopeCanonical(data.envelope);
       const digest = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(serialized))));
       if (digest !== data.envelope_sha256) {
         return reply(500, { error: "Recovery envelope integrity check failed." });
       }
       return reply(200, {
         exists: true,
-        generation: data.generation,
+        generation,
         envelope: data.envelope,
         updated_at: data.updated_at,
       });

@@ -36,7 +36,7 @@ class SetupRequiredScreen extends StatelessWidget {
               const SizedBox(height: 20),
               const Text('Bygg med dessa tre värden:', style: TextStyle(fontWeight: FontWeight.bold)),
               const SizedBox(height: 10),
-              const SelectableText('SUPABASE_URL\nSUPABASE_ANON_KEY\nGOST_RELAY_URL',
+              const SelectableText('SUPABASE_URL\nSUPABASE_PUBLISHABLE_KEY\nGOST_RELAY_URL',
                 style: TextStyle(fontFamily: 'monospace', color: GostTheme.accent)),
               const SizedBox(height: 12),
               const Text('De ska anges som --dart-define vid APK-bygget. Lägg aldrig in en service_role-nyckel i appen.',

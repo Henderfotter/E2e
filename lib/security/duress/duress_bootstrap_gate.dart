@@ -10,6 +10,7 @@ import '../../theme/gost_theme.dart';
 import '../../features/auth/auth_gate.dart';
 import 'duress_vault_service.dart';
 import 'duress_profile_storage_context.dart';
+import 'local_data_reset_dialog.dart';
 
 bool _supabaseReady = false;
 
@@ -101,6 +102,71 @@ class _DuressBootstrapGateState extends State<DuressBootstrapGate> {
       // The local PIN gate remains in front even if remote sign-out fails.
     }
     await _load();
+  }
+
+  Future<void> _confirmLocalReset(String pin) async {
+    if (_busy) throw StateError('A local operation is already in progress.');
+    final activeBlobName = DuressProfileStorageContext.instance.storageBlobName;
+    final result = await DuressVaultService.instance.unlock(pin);
+    if (!mounted) {
+      result.dispose();
+      return;
+    }
+    if (result.status == DuressUnlockStatus.wrongPin) {
+      result.dispose();
+      throw LocalResetWrongPinException();
+    }
+
+    final sameProfile = result.status == DuressUnlockStatus.opened &&
+        result.storageBlobName != null &&
+        result.storageBlobName == activeBlobName;
+    result.dispose();
+
+    // A different slot can mean the decoy was opened or a panic PIN fired.
+    // Never explain that distinction; clear all active material and return to
+    // the same local gate for every profile.
+    if (!sameProfile) {
+      _lockToLocalGate();
+      return;
+    }
+
+    _idleTimer?.cancel();
+    _idleTimer = null;
+    final generation = ++_generation;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    setState(() {
+      _busy = true;
+      _onlineAuth = false;
+      _decoyOpen = false;
+      _error = null;
+    });
+    DuressProfileStorageContext.instance.clear();
+    GostRuntime.instance.deactivate();
+    if (_supabaseReady) {
+      try {
+        await Supabase.instance.client.auth.signOut();
+      } catch (_) {
+        // Local reset remains local; remote account deletion is never implied.
+      }
+    }
+
+    try {
+      await DuressVaultService.instance.deleteVaultAndLocalData();
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _vaultState = DuressVaultState.empty;
+        _busy = false;
+      });
+    } catch (_) {
+      await _load();
+      if (mounted && generation == _generation) {
+        setState(() {
+          _busy = false;
+          _error = 'Viss lokal data kunde inte rensas. Försök igen innan du fortsätter.';
+        });
+      }
+      throw StateError('Local profile reset did not complete.');
+    }
   }
 
   Future<void> _startOnlineAuth() async {
@@ -236,13 +302,17 @@ class _DuressBootstrapGateState extends State<DuressBootstrapGate> {
           onLocalVaultCreated: () {
             if (mounted) setState(() => _vaultState = DuressVaultState.ready);
           },
+          onEraseLocalData: _confirmLocalReset,
         ),
       );
     }
     if (_decoyOpen) {
       return Listener(
         onPointerDown: (_) => _resetIdleTimer(),
-        child: _DecoyWorkspace(onLock: _lockToLocalGate),
+        child: _DecoyWorkspace(
+          onLock: _lockToLocalGate,
+          onEraseLocalData: _confirmLocalReset,
+        ),
       );
     }
     if (_vaultState == null && _error == null) {
@@ -404,8 +474,12 @@ class _MessageScreen extends StatelessWidget {
 /// A deliberately separate, local-only workspace. It has no Supabase, Signal,
 /// relay, notification or analytics dependencies.
 class _DecoyWorkspace extends StatelessWidget {
-  const _DecoyWorkspace({required this.onLock});
+  const _DecoyWorkspace({
+    required this.onLock,
+    required this.onEraseLocalData,
+  });
   final VoidCallback onLock;
+  final Future<void> Function(String pin) onEraseLocalData;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -415,14 +489,26 @@ class _DecoyWorkspace extends StatelessWidget {
     ),
     body: ListView(
       padding: const EdgeInsets.all(20),
-      children: const [
-        ListTile(
+      children: [
+        const ListTile(
           leading: CircleAvatar(child: Icon(Icons.person_outline)),
           title: Text('Välkommen'),
           subtitle: Text('Din lokala profil är redo.'),
         ),
-        Divider(),
-        Text('Det här är en separat lokal arbetsyta. Inga konton eller meddelanden synkroniseras här.'),
+        const Divider(),
+        const Text('Det här är en separat lokal arbetsyta. Inga konton eller meddelanden synkroniseras här.'),
+        const SizedBox(height: 24),
+        ListTile(
+          leading: const Icon(Icons.delete_sweep_outlined),
+          title: const Text('Radera lokala Gost-profiler'),
+          subtitle: const Text('Samma lokala återställningsåtgärd finns i alla profiler.'),
+          onTap: () => showDialog<void>(
+            context: context,
+            builder: (_) => LocalDataResetDialog(
+              onConfirm: onEraseLocalData,
+            ),
+          ),
+        ),
       ],
     ),
   );

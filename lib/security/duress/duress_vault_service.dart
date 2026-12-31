@@ -142,6 +142,7 @@ class DuressVaultService {
                 settings: Uint8List.fromList(utf8.encode(jsonEncode({
                   'public_id': publicId,
                   'workspace': 'account',
+                  'restore_pending': true,
                 }))),
               );
               final decoyProfile = Profile(

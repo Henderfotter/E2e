@@ -16,6 +16,8 @@ void main() {
       expect(workspace.opened, isTrue);
       expect(workspace.profile, [1, 2, 3]);
       expect(workspace.storageKey, [4, 5, 6]);
+      expect(workspace.profileInput, everyElement(0));
+      expect(workspace.storageKeyInput, everyElement(0));
       expect(session.closed, isTrue);
     });
 
@@ -106,15 +108,20 @@ class _FakeWorkspace implements LocalDuressWorkspace {
   bool opened = false;
   List<int>? profile;
   List<int>? storageKey;
+  List<int>? profileInput;
+  List<int>? storageKeyInput;
 
   @override
   Future<void> open({
     required List<int> profile,
     required List<int> storageKey,
   }) async {
+    profileInput = profile;
+    storageKeyInput = storageKey;
     if (failure != null) throw failure!;
     opened = true;
-    this.profile = profile;
-    this.storageKey = storageKey;
+    // The workspace must copy what it needs into its own protected store.
+    this.profile = List<int>.from(profile);
+    this.storageKey = List<int>.from(storageKey);
   }
 }

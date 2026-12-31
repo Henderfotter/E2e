@@ -85,7 +85,7 @@ Not yet complete or verified:
 
 ## Part 2 implementation progress
 
-- Signal identity, pre-keys, sessions, remote identities, sender keys, conversations, contacts and settings now use one opaque profile-scoped AES-GCM storage envelope. The encryption key and opaque namespace come from the unlocked vault slot. The primary slot's blob key is destroyed by the upstream panic wipe, so its remaining ciphertext cannot be decrypted through the app.
+- Signal identity, pre-keys, sessions, remote identities, sender keys, conversations, contacts and settings now use one opaque profile-scoped AES-GCM storage envelope. The decoy has its own local chat list, contacts, conversations and settings and never initializes Supabase or Signal. The encryption key and opaque namespace come from the unlocked vault slot. The primary slot's blob key is destroyed by the upstream panic wipe, so its remaining ciphertext cannot be decrypted through the app.
 - A separate 256-bit Safety Recovery Key generator and account-bound HKDF-SHA-256 + AES-256-GCM envelope are implemented. The account ID and monotonically increasing backup generation are authenticated as AAD.
 - A settings screen can generate a key, require the user to confirm it, and upload an encrypted snapshot. The key is not saved by Gost.
 - New-device onboarding offers restore using the separate Safety Recovery Key or an explicit start-fresh path. The restored profile is validated and its pre-keys are rotated before network activation.

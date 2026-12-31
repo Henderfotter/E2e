@@ -97,7 +97,7 @@ Deno.serve(async (req: Request) => {
     const bundleMatch = path.match(/^\/v1\/devices\/([^/]+)\/bundle$/);
     if (req.method === "GET" && bundleMatch) {
       const targetUserId = decodeURIComponent(bundleMatch[1]);
-      if (targetUserId === userId || targetUserId.length > 128) return reply(400, { error: "Invalid target user." });
+      if (!validUuid(targetUserId) || targetUserId === userId) return reply(400, { error: "Invalid target user." });
       const { data: device, error } = await admin.from("devices")
         .select("registration_id, identity_key, signed_prekey_id, signed_prekey_public, signed_prekey_signature, kyber_prekey_id, kyber_prekey_public, kyber_prekey_signature")
         .eq("user_id", targetUserId).maybeSingle();
@@ -123,8 +123,7 @@ Deno.serve(async (req: Request) => {
 
     if (req.method === "POST" && path === "/v1/messages") {
       const body = await req.json();
-      if (!validUuid(body?.id) || typeof body?.recipient_id !== "string" ||
-          body.recipient_id.length < 1 || body.recipient_id.length > 128 ||
+      if (!validUuid(body?.id) || !validUuid(body?.recipient_id) ||
           typeof body?.ciphertext !== "string" || body.ciphertext.length === 0 ||
           new TextEncoder().encode(body.ciphertext).length > 65536 ||
           typeof body?.created_at !== "string" || !Number.isFinite(Date.parse(body.created_at))) {

@@ -10,8 +10,7 @@ CREATE TABLE IF NOT EXISTS messages (
 );
 
 CREATE INDEX IF NOT EXISTS messages_inbox_order
-  ON messages (recipient_id, created_at)
-  WHERE expires_at > now();
+  ON messages (recipient_id, created_at);
 
 -- Run periodic cleanup (for example via pg_cron) to physically remove expired envelopes.
 -- DELETE FROM messages WHERE expires_at <= now();

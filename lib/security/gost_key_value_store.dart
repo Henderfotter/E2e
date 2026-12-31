@@ -11,6 +11,7 @@ abstract interface class GostKeyValueStore {
   Future<void> delete({required String key});
   Future<bool> containsKey({required String key});
   Future<Map<String, String>> readAll();
+  Future<void> replaceAll(Map<String, String> values);
   void dispose();
 }
 
@@ -36,6 +37,14 @@ class FlutterGostKeyValueStore implements GostKeyValueStore {
 
   @override
   Future<Map<String, String>> readAll() => _storage.readAll();
+
+  @override
+  Future<void> replaceAll(Map<String, String> values) async {
+    await _storage.deleteAll();
+    for (final entry in values.entries) {
+      await _storage.write(key: entry.key, value: entry.value);
+    }
+  }
 
   @override
   void dispose() {}
@@ -202,6 +211,10 @@ class ProfileScopedSecureStorage implements GostKeyValueStore {
   @override
   Future<Map<String, String>> readAll() =>
       _locked(_loadUnlocked);
+
+  @override
+  Future<void> replaceAll(Map<String, String> values) =>
+      _locked(() => _saveUnlocked(Map<String, String>.from(values)));
 
   @override
   void dispose() {

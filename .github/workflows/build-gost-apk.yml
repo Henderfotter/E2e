@@ -47,7 +47,7 @@ jobs:
           cache: true
 
       - name: Generate Android project files
-        run: flutter create --platforms=android --project-name gost .
+        run: flutter create --platforms=android --project-name gost --no-pub .
 
       - name: Set Android minimum SDK 24
         run: sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/' android/app/build.gradle.kts

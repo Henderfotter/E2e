@@ -91,7 +91,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
         title: const Text('Gost', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 28)),
         actions: [
           IconButton(tooltip: 'Inställningar', onPressed: () => Navigator.push(context,
-            MaterialPageRoute<void>(builder: (_) => const SettingsScreen())), icon: const Icon(Icons.settings_outlined)),
+            MaterialPageRoute<void>(builder: (_) => SettingsScreen(onLocalLock: widget.onLocalLock))), icon: const Icon(Icons.settings_outlined)),
           IconButton(
             tooltip: 'Lås Gost',
             onPressed: widget.onLocalLock ?? () => Supabase.instance.client.auth.signOut(),

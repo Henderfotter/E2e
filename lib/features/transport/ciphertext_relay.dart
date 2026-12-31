@@ -39,8 +39,15 @@ class CiphertextRelay {
       throw RelayException('Relay inbox request failed (${result.statusCode}).');
     }
     final decoded = jsonDecode(result.body);
-    if (decoded is! List) throw const FormatException('Relay inbox response must be a JSON array.');
-    return decoded.map((item) => CiphertextEnvelope.fromJson(Map<String, dynamic>.from(item as Map))).toList(growable: false);
+    // The relay API returns { "messages": [...] }; accept a bare list too
+    // for compatibility with early development servers.
+    final items = decoded is Map<String, dynamic> ? decoded['messages'] : decoded;
+    if (items is! List) {
+      throw const FormatException('Relay inbox response must contain a messages array.');
+    }
+    return items
+        .map((item) => CiphertextEnvelope.fromJson(Map<String, dynamic>.from(item as Map)))
+        .toList(growable: false);
   }
 
   void close() => _client.close();

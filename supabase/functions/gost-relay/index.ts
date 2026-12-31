@@ -68,8 +68,13 @@ function validUuid(value: unknown): value is string {
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   const url = new URL(req.url);
-  const prefix = "/functions/v1/gost-relay";
-  const path = url.pathname.startsWith(prefix) ? url.pathname.slice(prefix.length) || "/" : url.pathname;
+  // Supabase may expose the function subpath either with the full gateway
+  // prefix or with the function slug only. Normalize both forms before routing.
+  const functionMarker = "/gost-relay";
+  const markerIndex = url.pathname.indexOf(functionMarker);
+  const path = markerIndex >= 0
+    ? url.pathname.slice(markerIndex + functionMarker.length) || "/"
+    : url.pathname;
 
   try {
     if (req.method === "GET" && path === "/health") {

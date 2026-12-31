@@ -6,6 +6,8 @@ on:
     branches:
       - part-1-foundation
       - part-2-local-features
+      - part-3-signal-foundation
+      - part-4-ciphertext-transport
 
 permissions:
   contents: read
@@ -34,6 +36,9 @@ jobs:
       - name: Generate Android project files
         run: flutter create --platforms=android --project-name gost .
 
+      - name: Set Android minimum SDK 24
+        run: sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/' android/app/build.gradle.kts
+
       - name: Get dependencies
         run: flutter pub get
 
@@ -49,7 +54,7 @@ jobs:
       - name: Upload Gost APK
         uses: actions/upload-artifact@v7
         with:
-          name: gost-part-2-local-features
+          name: gost-part-3-signal-foundation
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14

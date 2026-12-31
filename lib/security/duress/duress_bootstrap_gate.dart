@@ -173,6 +173,7 @@ class _DuressBootstrapGateState extends State<DuressBootstrapGate> {
           if (!mounted || generation != _generation) return;
           if (settings['workspace'] == 'local') {
             setState(() => _decoyOpen = true);
+            _resetIdleTimer();
             break;
           }
           final publicId = settings['public_id'];
@@ -205,6 +206,7 @@ class _DuressBootstrapGateState extends State<DuressBootstrapGate> {
           );
           if (!mounted || generation != _generation) return;
           setState(() => _onlineAuth = true);
+          _resetIdleTimer();
       }
     } on PlatformException catch (error) {
       if (mounted && generation == _generation) {
@@ -225,15 +227,23 @@ class _DuressBootstrapGateState extends State<DuressBootstrapGate> {
   @override
   Widget build(BuildContext context) {
     if (_onlineAuth) {
-      return AuthGate(
-        requireLocalUnlock: _vaultState == DuressVaultState.ready,
-        onLocalLock: _lockToLocalGate,
-        onLocalVaultCreated: () {
-          if (mounted) setState(() => _vaultState = DuressVaultState.ready);
-        },
+      return Listener(
+        onPointerDown: (_) => _resetIdleTimer(),
+        child: AuthGate(
+          requireLocalUnlock: _vaultState == DuressVaultState.ready,
+          onLocalLock: _lockToLocalGate,
+          onLocalVaultCreated: () {
+            if (mounted) setState(() => _vaultState = DuressVaultState.ready);
+          },
+        ),
       );
     }
-    if (_decoyOpen) return _DecoyWorkspace(onLock: _onHide);
+    if (_decoyOpen) {
+      return Listener(
+        onPointerDown: (_) => _resetIdleTimer(),
+        child: _DecoyWorkspace(onLock: _lockToLocalGate),
+      );
+    }
     if (_vaultState == null && _error == null) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }

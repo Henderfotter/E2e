@@ -1,7 +1,6 @@
 name: Build Gost Android APK
-# APK builds do not run the test suite.
-# Build-only validation after Panic Mode safety gate integration. Tests remain
-# deferred until all three implementation parts are complete.
+# Release gate: static analysis and Flutter tests must pass before packaging.
+# Build validation after Panic Mode safety gate integration.
 
 on:
   workflow_dispatch:
@@ -73,6 +72,12 @@ jobs:
 
       - name: Get dependencies
         run: flutter pub get
+
+      - name: Analyze Dart code
+        run: flutter analyze
+
+      - name: Run Flutter tests
+        run: flutter test --reporter expanded
 
       - name: Build release APK
         run: flutter build apk --release

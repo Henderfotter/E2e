@@ -49,6 +49,11 @@ jobs:
       - name: Generate Android project files
         run: flutter create --platforms=android --project-name gost --no-pub .
 
+      - name: Install custom Android Keystore bridge
+        run: |
+          mkdir -p android/app/src/main/kotlin/com/example/gost
+          cp tool/android/MainActivity.kt android/app/src/main/kotlin/com/example/gost/MainActivity.kt
+
       - name: Set Android minimum SDK 24
         run: sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/' android/app/build.gradle.kts
 

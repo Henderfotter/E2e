@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:duress/duress.dart';
@@ -91,15 +92,20 @@ class DuressVaultService {
               config: VaultConfig(deviceSecret: secret),
             );
             try {
+              final random = Random.secure();
               final realProfile = Profile(
-                secret: Uint8List(0),
+                secret: Uint8List.fromList(
+                  List<int>.generate(32, (_) => random.nextInt(256)),
+                ),
                 settings: Uint8List.fromList(utf8.encode(jsonEncode({
                   'public_id': publicId,
                   'workspace': 'account',
                 }))),
               );
               final decoyProfile = Profile(
-                secret: Uint8List(0),
+                secret: Uint8List.fromList(
+                  List<int>.generate(32, (_) => random.nextInt(256)),
+                ),
                 settings: Uint8List.fromList(utf8.encode(jsonEncode({
                   'workspace': 'local',
                   'display_name': 'Gost',

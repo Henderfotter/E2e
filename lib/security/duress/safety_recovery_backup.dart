@@ -24,8 +24,12 @@ class SafetyRecoveryKey {
     if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(normalized)) {
       throw const FormatException('Invalid Safety Recovery Key.');
     }
+    return Uint8List.fromList(List<int>.generate(
       32,
-      (index) => int.parse(normalized.substring(index * 2, index * 2 + 2), radix: 16),
+      (index) => int.parse(
+        normalized.substring(index * 2, index * 2 + 2),
+        radix: 16,
+      ),
     ));
   }
 }

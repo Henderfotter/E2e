@@ -101,6 +101,12 @@ class _SafetyRecoveryRestoreScreenState extends State<SafetyRecoveryRestoreScree
             'Efter återställning skapar Gost nya signerade och engångsnycklar med högre ID:n innan reläet aktiveras.',
             textAlign: TextAlign.center,
           ),
+          const SizedBox(height: 16),
+          const Text(
+            'Utvecklingsstatus: recovery-backendens SQL-migration och Edge Function är ännu inte driftsatta i Supabase. Återställning kan inte slutföras förrän backend är aktiverad.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Colors.orangeAccent),
+          ),
           const SizedBox(height: 20),
           TextField(
             controller: _key,

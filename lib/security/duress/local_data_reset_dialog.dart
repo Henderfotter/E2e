@@ -40,7 +40,7 @@ class _LocalDataResetDialogState extends State<LocalDataResetDialog> {
     } catch (_) {
       if (mounted) {
         setState(() => _error =
-            'Återställningen kunde inte slutföras. Lokala data har inte avsiktligt raderats.');
+            'Åtgärden kunde inte slutföras. Kontrollera appens status och försök igen.');
       }
     } finally {
       if (mounted) setState(() => _busy = false);

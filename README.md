@@ -30,7 +30,7 @@ Apply in this order to the Supabase project:
 2. server/migrations/002_signal_device_directory.sql
 3. supabase/migrations/20261231000100_relay_rpc.sql
 
-The migrations enable RLS and revoke direct anon/authenticated access to relay tables. The relay function uses the server-only service role key, which must never be embedded in the APK.
+The migrations enable RLS and revoke direct anon/authenticated access to relay tables. The relay function uses the server-only service role key, which must never be embedded in the APK. A Supabase Cron job removes expired ciphertext envelopes daily (migration 20261231023959).
 
 ## Deploy the relay Edge Function
 
@@ -56,7 +56,7 @@ flutter test
 flutter build apk --release
 ```
 
-GitHub Actions builds the APK on pushes to integration-signal-relay and uploads the release artifact.
+GitHub Actions builds the APK on pushes to integration-signal-relay and uploads the release artifact. No VPS, Node server, or always-on worker is required; the active relay is a Supabase Edge Function backed by Postgres.
 
 ## Optional standalone Node relay
 

@@ -9,6 +9,7 @@ import '../gost_runtime.dart';
 import '../../theme/gost_theme.dart';
 import '../../features/auth/auth_gate.dart';
 import 'duress_vault_service.dart';
+import 'duress_profile_storage_context.dart';
 
 bool _supabaseReady = false;
 
@@ -76,6 +77,7 @@ class _DuressBootstrapGateState extends State<DuressBootstrapGate> {
       _onlineAuth = false;
       _busy = false;
     });
+    DuressProfileStorageContext.instance.clear();
     if (wasOnline) {
       GostRuntime.instance.deactivate();
       if (_supabaseReady) unawaited(_signOutAndReloadVault());
@@ -134,6 +136,16 @@ class _DuressBootstrapGateState extends State<DuressBootstrapGate> {
           break;
         case DuressUnlockStatus.opened:
           final settings = result.settings ?? const <String, dynamic>{};
+          final blobKey = result.blobKey;
+          final storageBlobName = result.storageBlobName;
+          if (blobKey == null || storageBlobName == null) {
+            throw StateError('The profile storage key is unavailable.');
+          }
+          DuressProfileStorageContext.instance.activate(
+            blobKey: blobKey,
+            storageBlobName: storageBlobName,
+          );
+          result.dispose();
           if (settings['workspace'] == 'local') {
             setState(() => _decoyOpen = true);
             break;
@@ -175,6 +187,7 @@ class _DuressBootstrapGateState extends State<DuressBootstrapGate> {
             : 'Enhetens säkra lagring är tillfälligt otillgänglig. Försök igen senare.');
       }
     } catch (_) {
+      DuressProfileStorageContext.instance.clear();
       if (mounted && generation == _generation) {
         setState(() => _error = 'Det gick inte att låsa upp profilen. Försök igen.');
       }

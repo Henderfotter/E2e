@@ -68,9 +68,10 @@ class SignalPreKeyManager {
             _publicBundle = decoded;
             return;
           }
+          throw StateError('Saved Signal pre-key material is incomplete. Recovery is required.');
         }
       } catch (_) {
-        // Rebuild only the pre-key pool. The long-term identity is not changed.
+        throw StateError('Saved Signal pre-key material is unreadable. Recovery is required.');
       }
     }
 

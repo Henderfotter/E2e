@@ -32,10 +32,12 @@ class SignalDirectoryClient {
     }
   }
 
-  Future<PreKeyBundle> fetchBundle(String userId) async {
+  Future<PreKeyBundle> fetchBundle(String userId, {bool claimPreKey = true}) async {
     if (userId.trim().isEmpty) throw ArgumentError('User ID is required.');
     final response = await _client.get(
-      baseUri.resolve('/v1/devices/${Uri.encodeComponent(userId)}/bundle'),
+      baseUri.resolve('/v1/devices/${Uri.encodeComponent(userId)}/bundle').replace(
+        queryParameters: {'claim_prekey': claimPreKey.toString()},
+      ),
       headers: _headers,
     );
     if (response.statusCode == 404) {

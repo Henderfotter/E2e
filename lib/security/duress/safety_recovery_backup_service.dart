@@ -137,8 +137,6 @@ class SafetyRecoveryBackupService {
       'gost.signal.identity.v1',
       'gost.signal.registration.v1',
       'gost.signal.prekeys.public.v1',
-      'gost.signal.signed-prekey.v1',
-      'gost.signal.kyber-prekey.v1',
     ];
     if (required.any((key) => !records.containsKey(key) || records[key]!.isEmpty)) {
       throw StateError('The recovery snapshot is missing required Signal key material.');
@@ -153,26 +151,42 @@ class SafetyRecoveryBackupService {
 
     await LibSignal.init();
     final identity = IdentityKeyPair.deserialize(bytes: identityBytes);
-    final manifest = jsonDecode(records['gost.signal.prekeys.public.v1']!);
-    if (manifest is! Map ||
-        manifest['version'] != 1 ||
-        manifest['registrationId'] != registration ||
-        manifest['identityKey'] is! String ||
-        manifest['oneTimePreKeys'] is! List ||
-        (manifest['oneTimePreKeys'] as List).length != 100 ||
-        manifest['signedPreKey'] is! Map ||
-        manifest['kyberPreKey'] is! Map) {
-      identity.dispose();
-      throw StateError('The Signal pre-key manifest is invalid.');
-    }
     try {
+      final manifest = jsonDecode(records['gost.signal.prekeys.public.v1']!);
+      if (manifest is! Map ||
+          manifest['version'] != 1 ||
+          manifest['registrationId'] != registration ||
+          manifest['identityKey'] is! String ||
+          manifest['oneTimePreKeys'] is! List ||
+          (manifest['oneTimePreKeys'] as List).length != 100 ||
+          manifest['signedPreKey'] is! Map ||
+          manifest['kyberPreKey'] is! Map) {
+        throw StateError('The Signal pre-key manifest is invalid.');
+      }
       if (manifest['identityKey'] != base64Encode(identity.publicKey)) {
         throw StateError('The Signal identity does not match the pre-key manifest.');
       }
-      final signedBytes = base64Decode(records['gost.signal.signed-prekey.v1']!);
-      final kyberBytes = base64Decode(records['gost.signal.kyber-prekey.v1']!);
-      if (signedBytes.isEmpty || kyberBytes.isEmpty) {
-        throw StateError('The signed or post-quantum pre-key record is empty.');
+      final oneTime = (manifest['oneTimePreKeys'] as List)
+          .whereType<Map>()
+          .map((item) => item['id'])
+          .whereType<int>()
+          .toList();
+      if (oneTime.length != 100 || oneTime.toSet().length != 100 ||
+          oneTime.any((id) => id < 1)) {
+        throw StateError('The one-time pre-key IDs are invalid.');
+      }
+      final signedId = (manifest['signedPreKey'] as Map)['id'];
+      final kyberId = (manifest['kyberPreKey'] as Map)['id'];
+      if (signedId is! int || signedId < 1 || kyberId is! int || kyberId < 1) {
+        throw StateError('The signed or Kyber pre-key ID is invalid.');
+      }
+      final signed = records['gost.signal.signed-prekey.$signedId'] ??
+          (signedId == 1 ? records['gost.signal.signed-prekey.v1'] : null);
+      final kyber = records['gost.signal.kyber-prekey.$kyberId'] ??
+          (kyberId == 1 ? records['gost.signal.kyber-prekey.v1'] : null);
+      if (signed == null || base64Decode(signed).isEmpty ||
+          kyber == null || base64Decode(kyber).isEmpty) {
+        throw StateError('The signed or post-quantum private pre-key is missing.');
       }
     } finally {
       identity.dispose();

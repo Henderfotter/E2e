@@ -4,6 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:libsignal/libsignal.dart';
 
 import 'signal_identity_vault.dart';
+import 'gost_key_value_store.dart';
 
 /// Creates and persists the local public-key material needed for a future
 /// authenticated Signal pre-key directory.
@@ -11,8 +12,10 @@ import 'signal_identity_vault.dart';
 /// Private serialized records are kept only in platform secure storage.
 /// This class does not create sessions or encrypt/decrypt chat messages.
 class SignalPreKeyManager {
-  SignalPreKeyManager({FlutterSecureStorage? storage})
-      : _storage = storage ?? const FlutterSecureStorage();
+  SignalPreKeyManager({
+    FlutterSecureStorage? storage,
+    GostKeyValueStore? keyValueStore,
+  }) : _storage = keyValueStore ?? FlutterGostKeyValueStore(storage: storage);
 
   static const int poolSize = 100;
   static const int _signedPreKeyId = 1;
@@ -22,7 +25,7 @@ class SignalPreKeyManager {
   static const String _kyberPreKeyStorageKey = 'gost.signal.kyber-prekey.v1';
   static const String _oneTimePreKeyPrefix = 'gost.signal.prekey.';
 
-  final FlutterSecureStorage _storage;
+  final GostKeyValueStore _storage;
   Map<String, dynamic>? _publicBundle;
 
   bool get isReady => _publicBundle != null;

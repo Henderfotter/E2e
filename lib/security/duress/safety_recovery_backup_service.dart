@@ -189,17 +189,34 @@ class SafetyRecoveryBackupService {
       if (manifest['identityKey'] != base64Encode(identity.publicKey)) {
         throw StateError('The Signal identity does not match the pre-key manifest.');
       }
-      final oneTime = (manifest['oneTimePreKeys'] as List)
-          .whereType<Map>()
-          .map((item) => item['id'])
-          .whereType<int>()
+      final oneTimeEntries = manifest['oneTimePreKeys'] as List;
+      if (oneTimeEntries.any((item) =>
+          item is! Map ||
+          item['id'] is! int ||
+          item['publicKey'] is! String ||
+          (item['id'] as int) < 1 ||
+          base64Decode(item['publicKey'] as String).isEmpty)) {
+        throw StateError('The one-time pre-key public material is invalid.');
+      }
+      final oneTime = oneTimeEntries
+          .cast<Map>()
+          .map((item) => item['id'] as int)
           .toList();
-      if (oneTime.length != 100 || oneTime.toSet().length != 100 ||
-          oneTime.any((id) => id < 1)) {
+      if (oneTime.length != 100 || oneTime.toSet().length != 100) {
         throw StateError('The one-time pre-key IDs are invalid.');
       }
-      final signedId = (manifest['signedPreKey'] as Map)['id'];
-      final kyberId = (manifest['kyberPreKey'] as Map)['id'];
+      final signedMeta = manifest['signedPreKey'] as Map;
+      final kyberMeta = manifest['kyberPreKey'] as Map;
+      for (final meta in [signedMeta, kyberMeta]) {
+        if (meta['publicKey'] is! String ||
+            meta['signature'] is! String ||
+            base64Decode(meta['publicKey'] as String).isEmpty ||
+            base64Decode(meta['signature'] as String).isEmpty) {
+          throw StateError('The signed or Kyber public material is invalid.');
+        }
+      }
+      final signedId = signedMeta['id'];
+      final kyberId = kyberMeta['id'];
       if (signedId is! int || signedId < 1 || kyberId is! int || kyberId < 1) {
         throw StateError('The signed or Kyber pre-key ID is invalid.');
       }

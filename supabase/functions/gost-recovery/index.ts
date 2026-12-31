@@ -27,7 +27,7 @@ function canonical(value: unknown): string {
       JSON.stringify(key) + ":" + canonical(object[key])
     ).join(",") + "}";
   }
-  return JSON.stringify(value);
+  return JSON.stringify(value) ?? 'null';
 }
 
 async function authenticate(req: Request) {

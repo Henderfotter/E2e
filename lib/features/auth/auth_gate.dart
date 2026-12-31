@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../theme/gost_theme.dart';
 import '../../security/gost_runtime.dart';
+import '../../security/duress/duress_vault_service.dart';
+import '../../security/duress/duress_vault_setup_screen.dart';
 import '../chat/presentation/chat_list_screen.dart';
 
 class AuthGate extends StatelessWidget {
@@ -29,6 +31,9 @@ class _SignedInBootstrap extends StatefulWidget {
 }
 
 class _SignedInBootstrapState extends State<_SignedInBootstrap> {
+  bool _checkingVault = true;
+  String? _publicId;
+  String? _bootstrapError;
   late Future<void> _activation;
 
   Future<void> _activateRealProfile() async {
@@ -36,57 +41,185 @@ class _SignedInBootstrapState extends State<_SignedInBootstrap> {
     await GostRuntime.instance.activate(widget.userId);
   }
 
+  Future<void> _prepare() async {
+    try {
+      final state = await DuressVaultService.instance.inspect();
+      if (state == DuressVaultState.empty) {
+        final response = await Supabase.instance.client.functions.invoke(
+          'gost-accounts',
+          body: const <String, String>{'action': 'me'},
+        );
+        if (response.status < 200 || response.status >= 300) {
+          throw StateError('Kontots Gost-ID kunde inte hämtas.');
+        }
+        final data = Map<String, dynamic>.from(response.data as Map);
+        final id = data['public_id'];
+        if (id is! String || id.isEmpty) {
+          throw StateError('Kontot saknar ett giltigt Gost-ID.');
+        }
+        if (mounted) {
+          setState(() {
+            _publicId = id;
+            _checkingVault = false;
+          });
+        }
+        return;
+      }
+      if (state == DuressVaultState.interrupted) {
+        throw StateError('En ofärdig lokal konfiguration finns. Gå tillbaka till låsskärmen.');
+      }
+      await _activateRealProfile();
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _bootstrapError = 'Gost kunde inte starta säkert. Inga lokala valvfiler har raderats.';
+          _checkingVault = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _createLocalVault(String primaryPin, String decoyPin) async {
+    final id = _publicId;
+    if (id == null) throw StateError('Gost-ID saknas.');
+    final response = await Supabase.instance.client.functions.invoke(
+      'gost-accounts',
+      body: <String, String>{
+        'action': 'login',
+        'public_id': id,
+        'pin': primaryPin,
+      },
+    );
+    if (response.status < 200 || response.status >= 300) {
+      throw StateError('Primär PIN kunde inte verifieras mot kontot.');
+    }
+    final data = Map<String, dynamic>.from(response.data as Map);
+    final tokenHash = data['token_hash'];
+    if (tokenHash is! String || tokenHash.isEmpty) {
+      throw StateError('Kontoinloggningen kunde inte slutföras.');
+    }
+    await Supabase.instance.client.auth.verifyOTP(
+      tokenHash: tokenHash,
+      type: OtpType.magiclink,
+    );
+    await DuressVaultService.instance.create(
+      primaryPin: primaryPin,
+      decoyPin: decoyPin,
+      publicId: id,
+    );
+    if (!mounted) return;
+    setState(() {
+      _checkingVault = true;
+      _bootstrapError = null;
+    });
+    try {
+      await _activateRealProfile();
+      if (mounted) setState(() => _checkingVault = false);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _checkingVault = false;
+          _bootstrapError = 'Det lokala skyddet skapades, men Gost kunde inte starta. Lås upp igen och försök.';
+        });
+      }
+    }
+  }
+
   @override
   void initState() {
     super.initState();
-    _activation = _activateRealProfile();
+    _activation = Future<void>.value();
+    _prepare();
   }
 
   @override
   void didUpdateWidget(covariant _SignedInBootstrap old) {
     super.didUpdateWidget(old);
     if (old.userId != widget.userId) {
-      _activation = _activateRealProfile();
+      _checkingVault = true;
+      _publicId = null;
+      _bootstrapError = null;
+      _prepare();
     }
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<void>(
-    future: _activation,
-    builder: (context, snapshot) {
-      if (snapshot.connectionState != ConnectionState.done) {
-        return const Scaffold(body: Center(child: CircularProgressIndicator()));
-      }
-      if (snapshot.hasError) {
-        return Scaffold(
-          appBar: AppBar(title: const Text('Gost kunde inte starta')),
-          body: Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text('${snapshot.error}', textAlign: TextAlign.center),
-                  const SizedBox(height: 16),
-                  FilledButton(
-                    onPressed: () => setState(() {
-                      _activation = _activateRealProfile();
-                    }),
-                    child: const Text('Försök igen'),
-                  ),
-                  TextButton(
-                    onPressed: () => Supabase.instance.client.auth.signOut(),
-                    child: const Text('Logga ut'),
-                  ),
-                ],
-              ),
+  Widget build(BuildContext context) {
+    if (_checkingVault) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (_bootstrapError != null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Gost kunde inte starta')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(_bootstrapError!, textAlign: TextAlign.center),
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: () => setState(() {
+                    _checkingVault = true;
+                    _bootstrapError = null;
+                    _prepare();
+                  }),
+                  child: const Text('Försök igen'),
+                ),
+                TextButton(
+                  onPressed: () => Supabase.instance.client.auth.signOut(),
+                  child: const Text('Logga ut'),
+                ),
+              ],
             ),
           ),
-        );
-      }
-      return ChatListScreen(userId: widget.userId);
-    },
-  );
+        ),
+      );
+    }
+    if (_publicId != null) {
+      return DuressVaultSetupScreen(
+        publicId: _publicId!,
+        onCreate: _createLocalVault,
+      );
+    }
+    return FutureBuilder<void>(
+      future: _activation,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Scaffold(body: Center(child: CircularProgressIndicator()));
+        }
+        if (snapshot.hasError) {
+          return Scaffold(
+            appBar: AppBar(title: const Text('Gost kunde inte starta')),
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('Gost kunde inte starta den riktiga profilen.'),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: () => setState(() {
+                        _activation = _activateRealProfile();
+                      }),
+                      child: const Text('Försök igen'),
+                    ),
+                    TextButton(
+                      onPressed: () => Supabase.instance.client.auth.signOut(),
+                      child: const Text('Logga ut'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
+        return ChatListScreen(userId: widget.userId);
+      },
+    );
+  }
 }
 
 enum _AuthMode { login, register, recover }

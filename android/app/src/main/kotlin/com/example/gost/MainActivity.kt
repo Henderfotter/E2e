@@ -2,17 +2,24 @@ package com.example.gost
 
 import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyInfo
 import android.security.keystore.KeyProperties
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.security.KeyFactory
 import java.security.KeyStore
 import java.security.ProviderException
 import javax.crypto.KeyGenerator
 import javax.crypto.Mac
 
 class MainActivity : FlutterActivity() {
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        super.onCreate(savedInstanceState)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
@@ -71,6 +78,11 @@ private object DeviceSecret {
             keyStore = loadKeyStore()
             key = keyStore.getKey(ALIAS, null)
                 ?: throw IllegalStateException("Keystore did not retain the generated key")
+        }
+        val keyInfo = KeyFactory.getInstance(key.algorithm, "AndroidKeyStore")
+            .getKeySpec(key, KeyInfo::class.java)
+        if (!keyInfo.isInsideSecureHardware) {
+            throw IllegalStateException("Hardware-backed Keystore is required")
         }
         val mac = Mac.getInstance("HmacSHA256")
         mac.init(key)

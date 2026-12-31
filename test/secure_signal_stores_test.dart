@@ -1,11 +1,27 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:libsignal/libsignal.dart';
 import 'package:gost/security/gost_key_value_store.dart';
+import 'package:gost/security/gost_runtime.dart';
 import 'package:gost/security/secure_signal_stores.dart';
 import 'package:gost/security/signal_identity_vault.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('concurrent conversation appends do not overwrite each other', () async {
+    final storage = _MemoryKeyValueStore();
+    final conversations = SecureConversationStore(keyValueStore: storage);
+
+    await Future.wait([
+      conversations.append('alice', {'id': 'one', 'text': 'first'}),
+      conversations.append('alice', {'id': 'two', 'text': 'second'}),
+      conversations.append('alice', {'id': 'one', 'text': 'duplicate'}),
+    ]);
+
+    final messages = await conversations.messages('alice');
+    expect(messages.map((message) => message['id']).toSet(), {'one', 'two'});
+    expect(messages, hasLength(2));
+  });
 
   test('signed and Kyber pre-key stores support the IDs written by the manager', () async {
     await LibSignal.init();

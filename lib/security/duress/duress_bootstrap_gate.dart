@@ -67,10 +67,10 @@ class _DuressBootstrapGateState extends State<DuressBootstrapGate> {
   }
 
   void _lockToLocalGate() {
+    if (!mounted) return;
     Navigator.of(context).popUntil((route) => route.isFirst);
     _generation++;
     _pin.clear();
-    if (!mounted) return;
     final wasOnline = _onlineAuth;
     setState(() {
       _decoyOpen = false;

@@ -1,7 +1,7 @@
 -- Gost passwordless-contact identity model (PIN + recovery key).
 -- All tables are accessed only by the gost-relay Edge Function using service_role.
 create table if not exists public.gost_accounts (
-  id uuid primary key default gen_random_uuid(),
+  id uuid primary key, -- Supabase Auth user UUID; private and stable
   public_id text not null unique,
   pin_salt text not null,
   pin_hash text not null,

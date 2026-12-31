@@ -5,7 +5,10 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:duress/duress.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import '../gost_key_value_store.dart';
 import 'duress_device_secret.dart';
 
 enum DuressVaultState { empty, interrupted, ready }
@@ -26,7 +29,8 @@ class DuressUnlockResult {
   final String? storageBlobName;
 
   void dispose() {
-    blobKey?.fillRange(0, blobKey!.length, 0);
+    final key = blobKey;
+    if (key != null) key.fillRange(0, key.length, 0);
   }
 }
 

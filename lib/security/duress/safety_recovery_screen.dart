@@ -77,7 +77,26 @@ class _SafetyRecoveryScreenState extends State<SafetyRecoveryScreen> {
       setState(() => _message = 'Bekräftelsen stämmer inte med den genererade nyckeln.');
       return;
     }
-    await _upload(generated);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Ersätt tidigare backupnyckel?'),
+        content: const Text(
+          'En ny nyckel ersätter den tidigare krypterade backupen. Den gamla Safety Recovery Key kan då inte längre öppna den senaste backupen. Kontrollera att du har sparat den nya nyckeln utanför telefonen.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Avbryt'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Jag har sparat nyckeln'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) await _upload(generated);
   }
 
   @override

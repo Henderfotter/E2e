@@ -10,6 +10,7 @@ on:
       - part-4-ciphertext-transport
       - part-5-relay-server
       - integration-signal-relay
+      - feature/random-id-pin-accounts
 
 concurrency:
   group: gost-apk-${{ github.ref }}
@@ -45,7 +46,7 @@ jobs:
         run: sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/' android/app/build.gradle.kts
 
       - name: Add Android internet permission
-        run: sed -i '/<application/i\    <uses-permission android:name="android.permission.INTERNET" />' android/app/src/main/AndroidManifest.xml
+        run: sed -i '/<application/i\\    <uses-permission android:name="android.permission.INTERNET" />' android/app/src/main/AndroidManifest.xml
 
       - name: Get dependencies
         run: flutter pub get

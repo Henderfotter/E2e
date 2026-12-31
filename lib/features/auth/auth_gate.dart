@@ -8,7 +8,17 @@ import '../../security/duress/duress_vault_setup_screen.dart';
 import '../chat/presentation/chat_list_screen.dart';
 
 class AuthGate extends StatelessWidget {
-  const AuthGate({super.key});
+  const AuthGate({
+    super.key,
+    required this.requireLocalUnlock,
+    required this.onLocalLock,
+    required this.onLocalVaultCreated,
+  });
+
+  final bool requireLocalUnlock;
+  final VoidCallback onLocalLock;
+  final VoidCallback onLocalVaultCreated;
+
   @override
   Widget build(BuildContext context) {
     final client = Supabase.instance.client;
@@ -16,16 +26,32 @@ class AuthGate extends StatelessWidget {
       stream: client.auth.onAuthStateChange,
       builder: (context, snapshot) {
         final session = snapshot.data?.session ?? client.auth.currentSession;
-        if (session == null) return const AuthScreen();
-        return _SignedInBootstrap(userId: session.user.id);
+        if (session == null) {
+          if (requireLocalUnlock) {
+            WidgetsBinding.instance.addPostFrameCallback((_) => onLocalLock());
+            return const Scaffold(body: Center(child: CircularProgressIndicator()));
+          }
+          return const AuthScreen();
+        }
+        return _SignedInBootstrap(
+          userId: session.user.id,
+          onLocalVaultCreated: onLocalVaultCreated,
+          onLocalLock: onLocalLock,
+        );
       },
     );
   }
 }
 
 class _SignedInBootstrap extends StatefulWidget {
-  const _SignedInBootstrap({required this.userId});
+  const _SignedInBootstrap({
+    required this.userId,
+    required this.onLocalVaultCreated,
+    required this.onLocalLock,
+  });
   final String userId;
+  final VoidCallback onLocalVaultCreated;
+  final VoidCallback onLocalLock;
   @override
   State<_SignedInBootstrap> createState() => _SignedInBootstrapState();
 }
@@ -113,6 +139,7 @@ class _SignedInBootstrapState extends State<_SignedInBootstrap> {
       decoyPin: decoyPin,
       publicId: id,
     );
+    widget.onLocalVaultCreated();
     if (!mounted) return;
     setState(() {
       _checkingVault = true;
@@ -224,7 +251,10 @@ class _SignedInBootstrapState extends State<_SignedInBootstrap> {
             ),
           );
         }
-        return ChatListScreen(userId: widget.userId);
+        return ChatListScreen(
+          userId: widget.userId,
+          onLocalLock: widget.onLocalLock,
+        );
       },
     );
   }

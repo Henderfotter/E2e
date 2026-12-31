@@ -77,7 +77,7 @@ class _LocalDataResetDialogState extends State<LocalDataResetDialog> {
           TextField(
             controller: _pin,
             obscureText: true,
-            keyboardType: const TextInputType.number,
+            keyboardType: TextInputType.number,
             autocorrect: false,
             enableSuggestions: false,
             enableIMEPersonalizedLearning: false,

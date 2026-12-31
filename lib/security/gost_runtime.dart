@@ -55,6 +55,7 @@ class GostRuntime {
   SignalDirectoryClient _directory(String token) => SignalDirectoryClient(
     baseUri: Uri.parse(relayUrl),
     accessToken: token,
+    apiKey: GostAppConfig.supabasePublishableKey,
   );
 
   String _newUuid() {
@@ -175,6 +176,7 @@ class GostRuntime {
     final relay = CiphertextRelay(
       baseUri: Uri.parse(relayUrl),
       accessToken: session.accessToken,
+      apiKey: GostAppConfig.supabasePublishableKey,
     );
     try {
       await relay.enqueue(envelope);
@@ -195,7 +197,7 @@ class GostRuntime {
     final messaging = _messaging;
     final session = Supabase.instance.client.auth.currentSession;
     if (userId == null || messaging == null || session == null) return const [];
-    final relay = CiphertextRelay(baseUri: Uri.parse(relayUrl), accessToken: session.accessToken);
+    final relay = CiphertextRelay(baseUri: Uri.parse(relayUrl), accessToken: session.accessToken, apiKey: GostAppConfig.supabasePublishableKey);
     final pending = <PeerVerificationProposal>[];
     try {
       final envelopes = await relay.fetchInbox(userId);

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../theme/gost_theme.dart';
 import '../../chat/data/local_chat_store.dart';
+import '../../../security/duress/safety_recovery_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, this.onLocalLock});
@@ -46,6 +47,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         const Divider(height: 24),
         const _SectionTitle('SÄKERHET'),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.key_outlined, color: GostTheme.accent),
+          title: const Text('Safety Recovery Key'),
+          subtitle: const Text('Skapa en separat krypterad återställningsbackup. Nyckeln sparas inte av Gost.'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(builder: (_) => const SafetyRecoveryScreen()),
+          ),
+        ),
         const ListTile(
           contentPadding: EdgeInsets.zero,
           leading: Icon(Icons.lock_outline, color: GostTheme.accent),

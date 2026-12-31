@@ -3,6 +3,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import '../app_config.dart';
 import 'package:libsignal/libsignal.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -18,7 +19,7 @@ class GostRuntime {
   GostRuntime._();
   static final GostRuntime instance = GostRuntime._();
 
-  static const relayUrl = String.fromEnvironment('GOST_RELAY_URL');
+  static const relayUrl = String.fromEnvironment('GOST_RELAY_URL', defaultValue: GostAppConfig.relayUrl);
   final SignalIdentityVault identityVault = SignalIdentityVault();
   final SignalPreKeyManager preKeyManager = SignalPreKeyManager();
   late final SecureSignalStores stores = SecureSignalStores(identityVault: identityVault);

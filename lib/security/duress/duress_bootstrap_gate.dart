@@ -150,6 +150,17 @@ class _DuressBootstrapGateState extends State<DuressBootstrapGate> {
             storageBlobName: storageBlobName,
           );
           result.dispose();
+          if (settings['restore_pending'] == true) {
+            final decided = await DuressProfileStorageContext.instance.storage
+                .read(key: 'gost.recovery.restore_decided');
+            if (decided != 'true') {
+              await DuressProfileStorageContext.instance.storage.write(
+                key: 'gost.recovery.restore_pending',
+                value: 'true',
+              );
+            }
+          }
+          if (!mounted || generation != _generation) return;
           if (settings['workspace'] == 'local') {
             setState(() => _decoyOpen = true);
             break;

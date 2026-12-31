@@ -88,7 +88,6 @@ class GostRuntime {
   }
 
   Future<void> activate(String userId) async {
-    if (!isConfigured) throw StateError('GOST_RELAY_URL saknas i appbygget.');
     final session = Supabase.instance.client.auth.currentSession;
     if (session == null) throw StateError('Du är inte inloggad.');
     _userId = userId;

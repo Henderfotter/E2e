@@ -10,10 +10,10 @@ class GostTheme {
       useMaterial3: true, brightness: Brightness.dark, colorScheme: scheme,
       scaffoldBackgroundColor: background,
       appBarTheme: const AppBarTheme(backgroundColor: background, foregroundColor: Colors.white, centerTitle: false),
-      cardTheme: const CardThemeData(color: surface, elevation: 0, shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(18)))),
+      cardTheme: const CardThemeData(color: surface, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(18)))),
       inputDecorationTheme: const InputDecorationTheme(
-        filled: true, fillColor: surface, hintStyle: const TextStyle(color: muted),
-        border: const OutlineInputBorder(borderRadius: const BorderRadius.all(Radius.circular(24)), borderSide: BorderSide.none),
+        filled: true, fillColor: surface, hintStyle: TextStyle(color: muted),
+        border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(24)), borderSide: BorderSide.none),
       ),
     );
   }

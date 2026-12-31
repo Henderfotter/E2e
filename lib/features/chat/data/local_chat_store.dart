@@ -10,13 +10,9 @@ class LocalChatStore {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_contactsKey);
     if (raw == null) {
-      final seed = [
-        {'id':'alex','name':'Alex','createdAt':DateTime.now().millisecondsSinceEpoch},
-        {'id':'family','name':'Familjegruppen','createdAt':DateTime.now().millisecondsSinceEpoch},
-        {'id':'robin','name':'Robin','createdAt':DateTime.now().millisecondsSinceEpoch},
-      ];
-      await prefs.setString(_contactsKey, jsonEncode(seed));
-      return seed;
+      const emptyContacts = <Map<String, dynamic>>[];
+      await prefs.setString(_contactsKey, jsonEncode(emptyContacts));
+      return emptyContacts;
     }
     return _decodeList(raw);
   }

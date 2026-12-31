@@ -55,8 +55,6 @@ class SignalPreKeyManager {
             (decoded['oneTimePreKeys'] as List).length != poolSize) {
           throw StateError('Saved Signal pre-key manifest is invalid.');
         }
-        final signedRecord = await _storage.read(key: _signedPreKeyStorageKey);
-        final kyberRecord = await _storage.read(key: _kyberPreKeyStorageKey);
         final signedMeta = decoded['signedPreKey'];
         final kyberMeta = decoded['kyberPreKey'];
         if (decoded['registrationId'] != identityVault.registrationId ||
@@ -66,6 +64,22 @@ class SignalPreKeyManager {
             signedMeta['id'] is! int ||
             kyberMeta['id'] is! int) {
           throw StateError('Saved Signal pre-key manifest does not match the identity.');
+        }
+        final signedId = signedMeta['id'] as int;
+        final kyberId = kyberMeta['id'] as int;
+        var signedRecord = await _storage.read(key: _signedPreKeyKey(signedId));
+        var kyberRecord = await _storage.read(key: _kyberPreKeyKey(kyberId));
+        if (signedRecord == null && signedId == _initialSignedPreKeyId) {
+          signedRecord = await _storage.read(key: _legacySignedPreKeyStorageKey);
+          if (signedRecord != null) {
+            await _storage.write(key: _signedPreKeyKey(signedId), value: signedRecord);
+          }
+        }
+        if (kyberRecord == null && kyberId == _initialKyberPreKeyId) {
+          kyberRecord = await _storage.read(key: _legacyKyberPreKeyStorageKey);
+          if (kyberRecord != null) {
+            await _storage.write(key: _kyberPreKeyKey(kyberId), value: kyberRecord);
+          }
         }
         final complete = signedRecord != null && kyberRecord != null;
         // One-time pre-keys are deleted by libsignal after successful
@@ -224,7 +238,7 @@ class SignalPreKeyManager {
       });
     }
 
-    final signedId = oldSignedId + 1;
+    final signedId = (oldSignedId as int) + 1;
     final signedPrivateKey = PrivateKey.generate();
     final signedPublicKey = signedPrivateKey.getPublicKey();
     final signedSignature = identityVault.sign(signedPublicKey.serialize());
@@ -236,11 +250,11 @@ class SignalPreKeyManager {
       signature: signedSignature.toList(),
     );
     await _storage.write(
-      key: _signedPreKeyStorageKey,
+      key: _signedPreKeyKey(signedId),
       value: base64Encode(signedRecord.serialize()),
     );
 
-    final kyberId = oldKyberId + 1;
+    final kyberId = (oldKyberId as int) + 1;
     final kyberKeyPair = KyberKeyPair.generate();
     final kyberPublicKey = kyberKeyPair.getPublicKey();
     final kyberSignature = identityVault.sign(kyberPublicKey.serialize());
@@ -251,7 +265,7 @@ class SignalPreKeyManager {
       signature: kyberSignature.toList(),
     );
     await _storage.write(
-      key: _kyberPreKeyStorageKey,
+      key: _kyberPreKeyKey(kyberId),
       value: base64Encode(kyberRecord.serialize()),
     );
 
@@ -276,13 +290,36 @@ class SignalPreKeyManager {
 
     // Commit the new public manifest only after every new private record exists.
     await _storage.write(key: _manifestKey, value: jsonEncode(bundle));
-    final keep = nextIds.toSet();
-    final all = await _storage.readAll();
-    for (final key in all.keys.where((key) => key.startsWith(_oneTimePreKeyPrefix))) {
-      final id = int.tryParse(key.substring(_oneTimePreKeyPrefix.length));
-      if (id == null || !keep.contains(id)) await _storage.delete(key: key);
-    }
+    await _cleanupOldPreKeys(
+      allowedOneTimeIds: nextIds.toSet(),
+      signedId: signedId,
+      kyberId: kyberId,
+    );
     _publicBundle = bundle;
+  }
+
+  Future<void> _cleanupOldPreKeys({
+    required Set<int> allowedOneTimeIds,
+    required int signedId,
+    required int kyberId,
+  }) async {
+    final all = await _storage.readAll();
+    for (final key in all.keys) {
+      if (key.startsWith(_oneTimePreKeyPrefix)) {
+        final id = int.tryParse(key.substring(_oneTimePreKeyPrefix.length));
+        if (id == null || !allowedOneTimeIds.contains(id)) {
+          await _storage.delete(key: key);
+        }
+      } else if (key.startsWith(_signedPreKeyPrefix) &&
+          key != _signedPreKeyKey(signedId)) {
+        await _storage.delete(key: key);
+      } else if (key.startsWith(_kyberPreKeyPrefix) &&
+          key != _kyberPreKeyKey(kyberId)) {
+        await _storage.delete(key: key);
+      }
+    }
+    await _storage.delete(key: _legacySignedPreKeyStorageKey);
+    await _storage.delete(key: _legacyKyberPreKeyStorageKey);
   }
 
   static String _signedPreKeyKey(int id) => '$_signedPreKeyPrefix$id';

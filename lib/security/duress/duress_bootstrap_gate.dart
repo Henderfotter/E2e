@@ -61,6 +61,10 @@ class _DuressBootstrapGateState extends State<DuressBootstrapGate> {
   }
 
   void _onHide() {
+    _lockToLocalGate();
+  }
+
+  void _lockToLocalGate() {
     _generation++;
     _pin.clear();
     if (!mounted) return;
@@ -170,7 +174,15 @@ class _DuressBootstrapGateState extends State<DuressBootstrapGate> {
 
   @override
   Widget build(BuildContext context) {
-    if (_onlineAuth) return const AuthGate();
+    if (_onlineAuth) {
+      return AuthGate(
+        requireLocalUnlock: _vaultState == DuressVaultState.ready,
+        onLocalLock: _lockToLocalGate,
+        onLocalVaultCreated: () {
+          if (mounted) setState(() => _vaultState = DuressVaultState.ready);
+        },
+      );
+    }
     if (_decoyOpen) return _DecoyWorkspace(onLock: _onHide);
     if (_vaultState == null && _error == null) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));

@@ -1,0 +1,100 @@
+name: Android emulator smoke test
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - staging/gost-startup-fix
+  pull_request:
+    branches:
+      - staging/gost-startup-fix
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gost-android-emulator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install-and-launch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.4"
+          channel: stable
+          cache: true
+
+      - name: Generate Android project files
+        run: flutter create --platforms=android --project-name gost --no-pub .
+
+      - name: Install custom Android Keystore bridge
+        run: |
+          mkdir -p android/app/src/main/kotlin/com/example/gost
+          cp tool/android/MainActivity.kt android/app/src/main/kotlin/com/example/gost/MainActivity.kt
+
+      - name: Set Android minimum SDK 24
+        run: sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/' android/app/build.gradle.kts
+
+      - name: Disable Android app backup
+        run: sed -i 's/<application/<application android:allowBackup="false"/' android/app/src/main/AndroidManifest.xml
+
+      - name: Add Android internet permission
+        run: sed -i '/<application/i\\    <uses-permission android:name="android.permission.INTERNET" />' android/app/src/main/AndroidManifest.xml
+
+      - name: Prepare pinned duress-vault native package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tool/prepare_duress_dependency.sh
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      - name: Build debug APK for emulator
+        run: flutter build apk --debug
+
+      - name: Install, launch and verify app in Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-boot-timeout: 600
+          script: |
+            set -euo pipefail
+            APK="build/app/outputs/flutter-apk/app-debug.apk"
+            adb install -r "$APK"
+            adb shell monkey -p com.example.gost 1
+            for attempt in $(seq 1 30); do
+              if adb shell pidof com.example.gost >/dev/null 2>&1; then
+                echo "Gost process is running in the emulator."
+                break
+              fi
+              if [ "$attempt" -eq 30 ]; then
+                echo "Gost did not start."
+                adb logcat -d -t 2000
+                exit 1
+              fi
+              sleep 2
+            done
+            sleep 10
+            if ! adb shell pidof com.example.gost >/dev/null 2>&1; then
+              echo "Gost process exited after launch."
+              adb logcat -d -t 3000
+              exit 1
+            fi
+            adb shell dumpsys package com.example.gost | grep -q 'versionName'
+            echo "Install and launch smoke test passed."

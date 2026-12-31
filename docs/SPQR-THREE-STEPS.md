@@ -19,20 +19,25 @@ SPQR crate or invent a parallel KDF.
 Acceptance: Flutter test passes with two independent Signal clients, and both
 directions carry SPQR data after session establishment.
 
-## Step 2 — Durable SPQR session state
+## Step 2 — Durable SPQR session state (implementation started)
 
 - SPQR state is part of libsignal's serialized SessionRecord. Store the entire
   record without splitting or rewriting its cryptographic fields.
-- Replace the current collection of independent secure-storage key/value
-  writes with a transactional durable store (SQLite with SQLCipher or an
-  equivalent encrypted database), and commit before releasing ciphertext or
-  acting on plaintext.
+- Implemented: serialized SessionRecord values (including SPQR state) are
+  stored in a SQLCipher database. Each storeSession call uses a SQLite
+  transaction, synchronous=FULL, and commits before returning.
+- Implemented: the database password is generated randomly and stored in
+  platform secure storage. If the database exists but the password is missing,
+  startup fails closed rather than replacing the key.
+- Remaining: identity/pre-key records still use separate secure-storage
+  callbacks; cross-store atomicity and rollback detection are not complete.
 - Add backup/restore rollback detection, per-address operation serialization,
   crash/restart tests, and tests for corrupted/out-of-range SPQR state.
 - Preserve the current serverless Supabase relay; it sees only ciphertext.
 
-Acceptance: a conversation survives process death/restart without ratchet
-rollback, and invalid stored state fails closed.
+Acceptance still pending: verify process-death/restart on Android, detect
+restored/rolled-back backups, test invalid stored state, and make the full
+identity/pre-key/session transition crash-safe.
 
 ## Step 3 — Release hardening
 

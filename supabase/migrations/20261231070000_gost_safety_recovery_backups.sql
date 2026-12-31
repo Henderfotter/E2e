@@ -22,7 +22,7 @@ create or replace function public.gost_store_recovery_backup(
 )
 returns boolean
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 declare

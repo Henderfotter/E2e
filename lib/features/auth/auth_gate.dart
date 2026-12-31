@@ -1,5 +1,4 @@
 import 'dart:math';
-import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../theme/gost_theme.dart';

@@ -35,6 +35,18 @@ class GostRuntime {
     await preKeyManager.initialize(identityVault: identityVault);
   }
 
+  /// Drop in-memory Signal identity material and pending proposals when the
+  /// local duress gate locks. Persistent encrypted records remain on disk.
+  void deactivate() {
+    for (final proposal in _proposals.values) {
+      proposal.dispose();
+    }
+    _proposals.clear();
+    _messaging = null;
+    _userId = null;
+    identityVault.dispose();
+  }
+
   Future<void> activate(String userId) async {
     if (!isConfigured) throw StateError('GOST_RELAY_URL saknas i appbygget.');
     _userId = userId;

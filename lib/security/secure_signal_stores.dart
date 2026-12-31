@@ -116,9 +116,9 @@ class SecureSignalStores implements SessionStore, IdentityKeyStore,
     Direction direction,
   ) async {
     final old = await storage.read(key: _identityKey(address));
-    // Trust on first use. A changed identity is rejected until the user
-    // verifies the contact out-of-band and explicitly approves the change.
-    return old == null || old == base64Encode(identityKey.serialize());
+    // No implicit trust on first use. The UI must compare the Signal safety
+    // number and save the identity before a session can be established.
+    return old != null && old == base64Encode(identityKey.serialize());
   }
 
   @override

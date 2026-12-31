@@ -71,6 +71,12 @@ class SignalPreKeyManager {
             kyberMeta['signature'] is! String) {
           throw StateError('Saved Signal pre-key manifest does not match the identity.');
         }
+        if (base64Decode(signedMeta['publicKey'] as String).isEmpty ||
+            base64Decode(signedMeta['signature'] as String).isEmpty ||
+            base64Decode(kyberMeta['publicKey'] as String).isEmpty ||
+            base64Decode(kyberMeta['signature'] as String).isEmpty) {
+          throw StateError('Saved signed or Kyber public material is invalid.');
+        }
         final signedId = signedMeta['id'] as int;
         final kyberId = kyberMeta['id'] as int;
         var signedRecord = await _storage.read(key: _signedPreKeyKey(signedId));
@@ -220,7 +226,9 @@ class SignalPreKeyManager {
     if (old is! Map ||
         old['oneTimePreKeys'] is! List ||
         old['signedPreKey'] is! Map ||
-        old['kyberPreKey'] is! Map) {
+        old['kyberPreKey'] is! Map ||
+        old['registrationId'] != identityVault.registrationId ||
+        old['identityKey'] != base64Encode(identityVault.exportPublicIdentity())) {
       throw StateError('Restored pre-key manifest is invalid.');
     }
     final oldIds = (old['oneTimePreKeys'] as List)

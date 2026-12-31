@@ -1,7 +1,12 @@
 name: Build Gost Android APK
+# APK builds do not run the test suite. The user requested one consolidated
+# validation pass after all three implementation parts are complete.
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches:
+      - feature/random-id-pin-accounts
   push:
     branches:
       - part-1-foundation
@@ -10,17 +15,20 @@ on:
       - part-4-ciphertext-transport
       - part-5-relay-server
       - integration-signal-relay
+      - feature/random-id-pin-accounts
+      - feature/duress-part-1-foundation
 
 concurrency:
   group: gost-apk-${{ github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read
+  attestations: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -34,27 +42,36 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: "3.38.4"
+          flutter-version: "3.50.4"
           channel: stable
           cache: true
 
       - name: Generate Android project files
-        run: flutter create --platforms=android --project-name gost .
+        run: flutter create --platforms=android --project-name gost --no-pub .
+
+      - name: Install custom Android Keystore bridge
+        if: hashFiles('tool/android/MainActivity.kt') != ''
+        run: |
+          mkdir -p android/app/src/main/kotlin/com/example/gost
+          cp tool/android/MainActivity.kt android/app/src/main/kotlin/com/example/gost/MainActivity.kt
 
       - name: Set Android minimum SDK 24
         run: sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/' android/app/build.gradle.kts
 
+      - name: Disable Android app backup
+        run: sed -i 's/<application/<application android:allowBackup="false"/' android/app/src/main/AndroidManifest.xml
+
       - name: Add Android internet permission
-        run: sed -i '/<application/i\    <uses-permission android:name="android.permission.INTERNET" />' android/app/src/main/AndroidManifest.xml
+        run: sed -i '/<application/i\\    <uses-permission android:name="android.permission.INTERNET" />' android/app/src/main/AndroidManifest.xml
+
+      - name: Prepare pinned duress-vault native package
+        if: hashFiles('tool/prepare_duress_dependency.sh') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tool/prepare_duress_dependency.sh
 
       - name: Get dependencies
         run: flutter pub get
-
-      - name: Analyze
-        run: flutter analyze --no-fatal-infos
-
-      - name: Run tests
-        run: flutter test
 
       - name: Build release APK
         run: flutter build apk --release
@@ -62,7 +79,7 @@ jobs:
       - name: Upload Gost APK
         uses: actions/upload-artifact@v7
         with:
-          name: gost-signal-relay-integration
+          name: gost-duress-integration
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14

@@ -246,7 +246,7 @@ class DuressVaultService {
   }
 
   static void _validatePin(String pin) {
-    if (!RegExp(r'^[0-9]{6,10}      throw ArgumentError('PIN must contain 6–10 digits.');
+    if (!RegExp(r'^[0-9]{6,10}$').hasMatch(pin)) {
     }
   }
 

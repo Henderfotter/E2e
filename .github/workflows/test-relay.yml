@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - part-5-relay-server
+      - integration-signal-relay
     paths:
       - "server/**"
       - ".github/workflows/test-relay.yml"

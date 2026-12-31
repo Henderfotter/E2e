@@ -56,3 +56,25 @@ Exit gate: full device matrix and external security review. Do not market the fe
 4. The Safety Recovery Key must not be recoverable from the PIN. The server stores only authenticated ciphertext.
 5. If device-bound vault material is missing or hardware storage errors, fail closed without generating a replacement key over an existing vault.
 6. No destructive feature is enabled by documentation or UI alone; the implementation and consolidated validation gates must pass first.
+
+## Current implementation status
+
+The current branch now has the first Android implementation path:
+
+- App startup runs the local vault gate before initializing Supabase.
+- The vault contains a primary account profile and a separate decoy profile.
+- The primary PIN is verified against the Gost account only after the primary vault profile has opened.
+- The decoy profile renders a local-only workspace; it does not initialize Supabase, Signal, relay polling, push or analytics.
+- Vault creation is staged to a temporary file and published by rename after both profiles are written.
+- The Android device secret is derived from an HMAC key in Android Keystore. StrongBox is preferred; a hardware-backed TEE is accepted. Software-only Keystore is rejected.
+- The vault is stored in Android no-backup storage. Android app previews are protected with FLAG_SECURE.
+- The app locks when hidden and drops the in-memory Signal identity on lock.
+
+Not yet complete or verified:
+
+- The upstream Dart package is alpha and not audited; the package fetch/build path still needs a successful APK build.
+- The account Edge Function's new authenticated me action is in source but has not been deployed.
+- The decoy screen is a minimal local workspace, not yet a full feature-matched chat UI.
+- iOS has no device-secret implementation and is not supported by this duress integration yet.
+- Recovery, panic PIN, destructive wipe, and encrypted Signal backup are not implemented. Panic wipe remains disabled.
+- No tests have been run since the user requested one consolidated final test pass. CI APK builds are separate from that final test pass.

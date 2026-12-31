@@ -1,61 +1,58 @@
 # Gost + Signal SPQR integration (three steps)
 
-Status: Step 1 prototype scaffold is being validated. SPQR is NOT active in the
-production Flutter message path.
+## Key finding: SPQR is already inside libsignal 9.1.1
 
-## Step 1 — Isolated Rust prototype
+Gost pins `libsignal: ^9.1.1`. The 9.1.1 package changelog records
+libsignal v0.110.0 and SPQR v1.7.1. The package's documented
+`SessionCipher.encrypt/decrypt` API runs the Double Ratchet with SPQR
+internally. The app must therefore use the supported SessionCipher API and
+persist its SessionRecord correctly; it must not bolt on a second independent
+SPQR crate or invent a parallel KDF.
 
-- Pin Signal's upstream SPQR crate to commit
-  9b848ebbdc8d27571859806d2d55a56206d95dd3 (SPQR 1.7.1).
-- Compile the upstream crate through a small adapter.
-- Expose initialize/send/receive/version operations over opaque serialized
-  state; add initial validation tests.
-- Keep this separate from current libsignal Double Ratchet messages.
+## Step 1 — Prove the existing integrated path
 
-Acceptance: Rust CI passes, upstream license and API reviewed, and a two-party
-protocol test can exchange SPQR control messages without losing state.
+- Keep the existing PQXDH setup and SessionCipher path.
+- Extend the two-party round-trip test to inspect ordinary Signal messages'
+  SPQR ratchet header and verify decryption in both directions.
+- Keep the relay envelope opaque: it transports serialized ciphertext only.
 
-## Step 2 — Native bridge and durable state
+Acceptance: Flutter test passes with two independent Signal clients, and both
+directions carry SPQR data after session establishment.
 
-- Integrate the adapter into the existing Flutter/Rust bridge rather than
-  implementing cryptographic primitives in Dart.
-- Derive a dedicated 32-byte SPQR authenticator key from the authenticated
-  Signal session secret with a documented, domain-separated KDF.
-- Persist SPQR state transactionally with message/session state. Prevent state
-  rollback, duplicate processing, and reuse of a consumed state.
-- Add a versioned ciphertext envelope that can carry SPQR control chunks and
-  ordinary encrypted payloads. Relay remains ciphertext-only.
+## Step 2 — Durable SPQR session state
 
-Acceptance: Android integration tests cover reordering, duplicates, dropped
-chunks, offline peers, process death, restore, and downgrade attempts.
+- SPQR state is part of libsignal's serialized SessionRecord. Store the entire
+  record without splitting or rewriting its cryptographic fields.
+- Replace the current collection of independent secure-storage key/value
+  writes with a transactional durable store (SQLite with SQLCipher or an
+  equivalent encrypted database), and commit before releasing ciphertext or
+  acting on plaintext.
+- Add backup/restore rollback detection, per-address operation serialization,
+  crash/restart tests, and tests for corrupted/out-of-range SPQR state.
+- Preserve the current serverless Supabase relay; it sees only ciphertext.
 
-## Step 3 — Triple Ratchet integration and staged rollout
+Acceptance: a conversation survives process death/restart without ratchet
+rollback, and invalid stored state fails closed.
 
-- Mix SPQR message keys into the existing Double Ratchet message-key schedule
-  exactly according to Signal's published Triple Ratchet specification; do
-  not invent a parallel KDF or substitute SPQR keys directly as message keys.
-- Negotiate protocol support and fail closed against downgrade where policy
-  requires it. Preserve interoperability only through an explicit versioned
-  mode.
-- Add protocol-state migration, safety-number continuity checks, telemetry that
-  contains no secrets, independent review, and two-device release tests.
+## Step 3 — Release hardening
 
-Acceptance: verified interoperability tests, persistence/rollback tests,
-security review, and an audited release process.
+- Test real Android devices in both directions, including delayed, duplicated,
+  reordered and missing messages.
+- Verify downgrade rejection and PQ ratchet progression through supported
+  libsignal APIs; do not parse unauthenticated headers as proof of identity.
+- Complete independent security review, licensing review, recovery policy,
+  and a reproducible signed APK release.
 
-## Security and licensing gates
+Acceptance: two-device, persistence, rollback and security tests pass before
+production release.
 
-SPQR emits key material; it is not a complete messaging protocol and does not
-replace authentication, Double Ratchet, or durable state handling. Its upstream
-README describes its own FS/PCS model and formal verification. The current
-adapter is experimental and must not be used to claim Gost has Triple Ratchet
-or post-quantum PCS.
+## Licensing and security
 
-Upstream SPQR is AGPL-3.0-only. Linking it into a distributed Gost build can
-trigger source-disclosure and other AGPL obligations. Resolve the project's
-licensing strategy before shipping an APK containing this dependency.
+The Dart `libsignal` package is distributed under its own declared terms and
+bundles upstream Signal code and dependencies. Its changelog identifies SPQR
+1.7.1 as AGPL-3.0-only. Review the package's complete license and third-party
+notices for the actual distributed artifact before shipping; do not add a
+second direct SPQR dependency without a clear reason.
 
-Upstream references:
-- https://github.com/signalapp/SparsePostQuantumRatchet
-- https://signal.org/docs/specifications/doubleratchet/
-- https://signal.org/docs/specifications/mlkembraid/
+SPQR is part of the cryptographic protocol, not a feature implemented by
+Supabase. Supabase remains a ciphertext mailbox only.

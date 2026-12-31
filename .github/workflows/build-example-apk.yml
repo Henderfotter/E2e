@@ -1,1 +1,24 @@
-
+name: APK
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: subosito/flutter-action@v2
+        with: {channel: stable}
+      - run: |
+          unzip -o goste2e-signal.zip
+          flutter create . --platforms=android
+          rm -f test/widget_test.dart
+          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n<application android:allowBackup="false"|' android/app/src/main/AndroidManifest.xml
+          flutter pub get
+          flutter build apk --release --dart-define=SUPABASE_URL=${{ secrets.SUPABASE_URL }} --dart-define=SUPABASE_KEY=${{ secrets.SUPABASE_KEY }}
+          cp build/app/outputs/flutter-apk/app-release.apk goste2e.apk
+      - run: gh release create build-${{ github.run_number }} goste2e.apk --title "Goste2e ${{ github.run_number }}"
+        env:
+          GH_TOKEN: ${{ github.token }}

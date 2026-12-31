@@ -1,0 +1,176 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:cryptography/cryptography.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+abstract interface class GostKeyValueStore {
+  Future<String?> read({required String key});
+  Future<void> write({required String key, required String value});
+  Future<void> delete({required String key});
+  Future<bool> containsKey({required String key});
+  Future<Map<String, String>> readAll();
+  void dispose();
+}
+
+class FlutterGostKeyValueStore implements GostKeyValueStore {
+  FlutterGostKeyValueStore({FlutterSecureStorage? storage})
+      : _storage = storage ?? const FlutterSecureStorage();
+
+  final FlutterSecureStorage _storage;
+
+  @override
+  Future<String?> read({required String key}) => _storage.read(key: key);
+
+  @override
+  Future<void> write({required String key, required String value}) =>
+      _storage.write(key: key, value: value);
+
+  @override
+  Future<void> delete({required String key}) => _storage.delete(key: key);
+
+  @override
+  Future<bool> containsKey({required String key}) =>
+      _storage.containsKey(key: key);
+
+  @override
+  Future<Map<String, String>> readAll() => _storage.readAll();
+
+  @override
+  void dispose() {}
+}
+
+/// One encrypted key-value namespace per duress-vault profile. The only
+/// platform-storage key is the opaque blob name returned by Session.blobName;
+/// all Signal record names and values live inside one AES-GCM envelope.
+class ProfileScopedSecureStorage implements GostKeyValueStore {
+  ProfileScopedSecureStorage({
+    required Uint8List blobKey,
+    required this.blobName,
+    FlutterSecureStorage? storage,
+  })  : _key = Uint8List.fromList(blobKey),
+        _storage = storage ?? const FlutterSecureStorage();
+
+  static const _aad = 'gost/profile-store/v1';
+  static const _version = 1;
+
+  final Uint8List _key;
+  final String blobName;
+  final FlutterSecureStorage _storage;
+  final AesGcm _aead = AesGcm.with256bits();
+
+  Future<void> _tail = Future<void>.value();
+  bool _disposed = false;
+
+  Future<T> _locked<T>(Future<T> Function() work) {
+    final previous = _tail;
+    final done = Completer<void>();
+    _tail = done.future;
+    return () async {
+      await previous;
+      try {
+        if (_disposed) throw StateError('Profile storage is locked.');
+        return await work();
+      } finally {
+        done.complete();
+      }
+    }();
+  }
+
+  Future<Map<String, String>> _loadUnlocked() async {
+    final raw = await _storage.read(key: blobName);
+    if (raw == null) return <String, String>{};
+    final envelope = jsonDecode(raw);
+    if (envelope is! Map ||
+        envelope['v'] != _version ||
+        envelope['n'] is! String ||
+        envelope['c'] is! String ||
+        envelope['m'] is! String) {
+      throw StateError('Profile storage envelope is invalid.');
+    }
+    final nonce = base64Decode(envelope['n'] as String);
+    final cipherText = base64Decode(envelope['c'] as String);
+    final mac = Mac(base64Decode(envelope['m'] as String));
+    final clear = await _aead.decrypt(
+      SecretBox(cipherText, nonce: nonce, mac: mac),
+      secretKey: SecretKey(_key),
+      aad: utf8.encode(_aad),
+    );
+    final decoded = jsonDecode(utf8.decode(clear));
+    if (decoded is! Map) {
+      clear.fillRange(0, clear.length, 0);
+      throw StateError('Profile storage contents are invalid.');
+    }
+    final result = decoded.map<String, String>(
+      (key, value) => MapEntry(key as String, value as String),
+    );
+    clear.fillRange(0, clear.length, 0);
+    return result;
+  }
+
+  Future<void> _saveUnlocked(Map<String, String> values) async {
+    final clear = Uint8List.fromList(utf8.encode(jsonEncode(values)));
+    try {
+      final nonce = _aead.newNonce();
+      final box = await _aead.encrypt(
+        clear,
+        secretKey: SecretKey(_key),
+        nonce: nonce,
+        aad: utf8.encode(_aad),
+      );
+      final envelope = jsonEncode(<String, Object>{
+        'v': _version,
+        'n': base64Encode(box.nonce),
+        'c': base64Encode(box.cipherText),
+        'm': base64Encode(box.mac.bytes),
+      });
+      await _storage.write(key: blobName, value: envelope);
+      // Read-after-write catches a backend that did not persist the latest
+      // complete envelope before the operation reports success.
+      final persisted = await _storage.read(key: blobName);
+      if (persisted != envelope) {
+        throw StateError('Profile storage did not persist the new envelope.');
+      }
+    } finally {
+      clear.fillRange(0, clear.length, 0);
+    }
+  }
+
+  @override
+  Future<String?> read({required String key}) =>
+      _locked(() async => (await _loadUnlocked())[key]);
+
+  @override
+  Future<void> write({required String key, required String value}) =>
+      _locked(() async {
+        final values = await _loadUnlocked();
+        values[key] = value;
+        await _saveUnlocked(values);
+      });
+
+  @override
+  Future<void> delete({required String key}) =>
+      _locked(() async {
+        final values = await _loadUnlocked();
+        values.remove(key);
+        if (values.isEmpty) {
+          await _storage.delete(key: blobName);
+        } else {
+          await _saveUnlocked(values);
+        }
+      });
+
+  @override
+  Future<bool> containsKey({required String key}) =>
+      _locked(() async => (await _loadUnlocked()).containsKey(key));
+
+  @override
+  Future<Map<String, String>> readAll() =>
+      _locked(_loadUnlocked);
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _key.fillRange(0, _key.length, 0);
+  }
+}

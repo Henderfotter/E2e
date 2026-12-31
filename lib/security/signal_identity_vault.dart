@@ -6,7 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:libsignal/libsignal.dart';
 import 'gost_key_value_store.dart';
 
-/// Stores the Signal identity key pair in platform secure storage.
+/// Stores the Signal identity key pair in the active vault profile store.
 /// Session/pre-key stores are not wired until durable ratchet stores exist.
 class SignalIdentityVault {
   SignalIdentityVault({

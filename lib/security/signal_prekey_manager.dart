@@ -9,7 +9,7 @@ import 'gost_key_value_store.dart';
 /// Creates and persists the local public-key material needed for a future
 /// authenticated Signal pre-key directory.
 ///
-/// Private serialized records are kept only in platform secure storage.
+/// Private serialized records are kept only in the active encrypted vault profile store.
 /// This class does not create sessions or encrypt/decrypt chat messages.
 class SignalPreKeyManager {
   SignalPreKeyManager({

@@ -47,13 +47,13 @@ class _AuthScreenState extends State<AuthScreen>{
   final _id=TextEditingController(),_pin=TextEditingController();
   _AuthMode _mode=_AuthMode.login;
   bool _busy=false,_showRecovery=false;
-  String? _error,_publicId,_recoveryKey;
+  String? _error,_publicId,_recoveryKey,_pendingToken;
   @override void dispose(){_id.dispose();_pin.dispose();super.dispose();}
 
   String _newRecoveryKey()=>List<int>.generate(32,(_)=>Random.secure().nextInt(256)).map((v)=>v.toRadixString(16).padLeft(2,'0')).join();
 
   Future<void> _submit() async{
-    setState(()=>{_busy=true,_error=null,_publicId=null,_recoveryKey=null});
+    setState(()=>{_busy=true,_error=null,_publicId=null,_recoveryKey=null,_pendingToken=null});
     try{
       final client=Supabase.instance.client;
       final recovery=_mode==_AuthMode.register?_newRecoveryKey():_pin.text.trim();
@@ -69,9 +69,10 @@ class _AuthScreenState extends State<AuthScreen>{
       final data=Map<String,dynamic>.from(response.data as Map);
       final token=data['token_hash'] as String?;
       if(token==null)throw Exception('Servern returnerade ingen inloggningssession.');
-      await client.auth.verifyOTP(tokenHash:token,type:OtpType.magiclink);
       if(_mode==_AuthMode.register&&mounted){
-        setState(()=>{_publicId=data['public_id'] as String?,_recoveryKey=data['recovery_key'] as String?});
+        setState(()=>{_publicId=data['public_id'] as String?,_recoveryKey=data['recovery_key'] as String?,_pendingToken:token});
+      }else{
+        await client.auth.verifyOTP(tokenHash:token,type:OtpType.magiclink);
       }
     }catch(e){if(mounted)setState(()=>_error=e.toString());}
     finally{if(mounted)setState(()=>_busy=false);}
@@ -107,8 +108,8 @@ class _AuthScreenState extends State<AuthScreen>{
         const Text('Återställningsnyckeln visas bara här. Om du tappar den kan kontot inte återställas på en ny telefon.'),
         const SizedBox(height:12),
         SelectableText('Gost-ID: $_publicId\nÅterställningsnyckel: $_recoveryKey',style:const TextStyle(fontFamily:'monospace')),
-        const SizedBox(height:8),
-        OutlinedButton.icon(onPressed:()=>setState(()=>_showRecovery=!_showRecovery),icon:const Icon(Icons.visibility),label:Text(_showRecovery?'Dölj':'Visa uppgifter')),
+        const SizedBox(height:12),
+        FilledButton(onPressed:_busy?null:()async{setState(()=>_busy=true);try{await Supabase.instance.client.auth.verifyOTP(tokenHash:_pendingToken!,type:OtpType.magiclink);}catch(e){if(mounted)setState(()=>_error=e.toString());}finally{if(mounted)setState(()=>_busy=false);}},child:const Text('Jag har sparat nyckeln – fortsätt')),
       ],
     ]))))));
   }

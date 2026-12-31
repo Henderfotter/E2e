@@ -1,0 +1,137 @@
+import 'dart:convert';
+
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:libsignal/libsignal.dart';
+
+import 'signal_identity_vault.dart';
+
+/// Creates and persists the local public-key material needed for a future
+/// authenticated Signal pre-key directory.
+///
+/// Private serialized records are kept only in platform secure storage.
+/// This class does not create sessions or encrypt/decrypt chat messages.
+class SignalPreKeyManager {
+  SignalPreKeyManager({FlutterSecureStorage? storage})
+      : _storage = storage ?? const FlutterSecureStorage();
+
+  static const int poolSize = 100;
+  static const int _signedPreKeyId = 1;
+  static const int _kyberPreKeyId = 1;
+  static const String _manifestKey = 'gost.signal.prekeys.public.v1';
+  static const String _signedPreKeyStorageKey = 'gost.signal.signed-prekey.v1';
+  static const String _kyberPreKeyStorageKey = 'gost.signal.kyber-prekey.v1';
+  static const String _oneTimePreKeyPrefix = 'gost.signal.prekey.';
+
+  final FlutterSecureStorage _storage;
+  Map<String, dynamic>? _publicBundle;
+
+  bool get isReady => _publicBundle != null;
+
+  /// Contains only public material. Safe to pass to a future authenticated
+  /// directory after account/device authentication has been implemented.
+  Map<String, dynamic> get publicBundle {
+    final bundle = _publicBundle;
+    if (bundle == null) {
+      throw StateError('Signal pre-keys have not been initialized.');
+    }
+    return Map<String, dynamic>.unmodifiable(bundle);
+  }
+
+  Future<void> initialize({required SignalIdentityVault identityVault}) async {
+    if (_publicBundle != null) return;
+
+    final existing = await _storage.read(key: _manifestKey);
+    if (existing != null) {
+      try {
+        final decoded = jsonDecode(existing);
+        if (decoded is Map<String, dynamic> &&
+            decoded['version'] == 1 &&
+            decoded['oneTimePreKeys'] is List &&
+            (decoded['oneTimePreKeys'] as List).length == poolSize) {
+          _publicBundle = decoded;
+          return;
+        }
+      } catch (_) {
+        // Rebuild only the pre-key pool. The long-term identity is not changed.
+      }
+    }
+
+    final oneTimePublicKeys = <Map<String, dynamic>>[];
+    for (final id in nextPreKeyIds(startId: 1, count: poolSize)) {
+      final privateKey = PrivateKey.generate();
+      final record = PreKeyRecord(
+        id: id,
+        publicKey: privateKey.getPublicKey(),
+        privateKey: privateKey,
+      );
+      await _storage.write(
+        key: '$_oneTimePreKeyPrefix$id',
+        value: base64Encode(record.serialize()),
+      );
+      oneTimePublicKeys.add({
+        'id': id,
+        'publicKey': base64Encode(record.publicKey.serialize()),
+      });
+    }
+
+    final signedPrivateKey = PrivateKey.generate();
+    final signedPublicKey = signedPrivateKey.getPublicKey();
+    final signedSignature = identityVault.sign(signedPublicKey.serialize());
+    final signedRecord = SignedPreKeyRecord(
+      id: _signedPreKeyId,
+      timestamp: BigInt.from(DateTime.now().millisecondsSinceEpoch),
+      publicKey: signedPublicKey,
+      privateKey: signedPrivateKey,
+      signature: signedSignature.toList(),
+    );
+    await _storage.write(
+      key: _signedPreKeyStorageKey,
+      value: base64Encode(signedRecord.serialize()),
+    );
+
+    final kyberKeyPair = KyberKeyPair.generate();
+    final kyberPublicKey = kyberKeyPair.getPublicKey();
+    final kyberSignature = identityVault.sign(kyberPublicKey.serialize());
+    final kyberRecord = KyberPreKeyRecord.create(
+      id: _kyberPreKeyId,
+      timestamp: BigInt.from(DateTime.now().millisecondsSinceEpoch),
+      keyPair: kyberKeyPair,
+      signature: kyberSignature.toList(),
+    );
+    await _storage.write(
+      key: _kyberPreKeyStorageKey,
+      value: base64Encode(kyberRecord.serialize()),
+    );
+
+    // Commit the public manifest last. If generation is interrupted, the
+    // next launch safely replaces this incomplete pool before exposing it.
+    final bundle = <String, dynamic>{
+      'version': 1,
+      'registrationId': identityVault.registrationId,
+      'identityKey': base64Encode(identityVault.exportPublicIdentity()),
+      'oneTimePreKeys': oneTimePublicKeys,
+      'signedPreKey': {
+        'id': _signedPreKeyId,
+        'publicKey': base64Encode(signedPublicKey.serialize()),
+        'signature': base64Encode(signedSignature),
+        'timestamp': signedRecord.timestamp.toString(),
+      },
+      'kyberPreKey': {
+        'id': _kyberPreKeyId,
+        'publicKey': base64Encode(kyberPublicKey.serialize()),
+        'signature': base64Encode(kyberSignature),
+        'timestamp': kyberRecord.timestamp.toString(),
+      },
+    };
+    await _storage.write(key: _manifestKey, value: jsonEncode(bundle));
+    _publicBundle = bundle;
+  }
+
+  /// Allocates monotonically increasing positive IDs without wrapping.
+  static List<int> nextPreKeyIds({required int startId, int count = poolSize}) {
+    if (startId < 1 || count < 1 || startId > 0x7fffffff - count + 1) {
+      throw ArgumentError('Pre-key ID range is invalid.');
+    }
+    return List<int>.generate(count, (index) => startId + index);
+  }
+}

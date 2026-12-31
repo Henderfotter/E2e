@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'security/duress/duress_bootstrap_gate.dart';
 import 'theme/gost_theme.dart';

@@ -244,7 +244,8 @@ class _SignedInBootstrapState extends State<_SignedInBootstrap> {
       _activation = _activateRealProfile();
       await _activation;
       if (mounted) setState(() => _checkingVault = false);
-    } catch (_) {
+    } catch (error, stackTrace) {
+      debugPrint('Gost restored-profile activation failed: $error\n$stackTrace');
       if (mounted) {
         setState(() {
           _checkingVault = false;

@@ -21,17 +21,20 @@ void main() {
       expect(session.closed, isTrue);
     });
 
-    test('closes the session when workspace opening throws', () async {
+    test('clears copied secrets and closes session when workspace opening throws', () async {
       final session = _FakeSession();
+      final workspace = _FakeWorkspace(failure: StateError('open failed'));
       final coordinator = DuressSessionCoordinator(
         vault: _FakeVault(session),
-        workspace: _FakeWorkspace(failure: StateError('open failed')),
+        workspace: workspace,
       );
 
       await expectLater(
         coordinator.unlockLocalWorkspace('123456'),
         throwsA(isA<StateError>()),
       );
+      expect(workspace.profileInput, everyElement(0));
+      expect(workspace.storageKeyInput, everyElement(0));
       expect(session.closed, isTrue);
     });
 
@@ -64,6 +67,22 @@ void main() {
       expect(session.closed, isTrue);
       expect(workspace.opened, isFalse);
     });
+
+    test('closes session when reading storage key fails', () async {
+      final session = _FakeSession(storageKeyFailure: StateError('missing key'));
+      final workspace = _FakeWorkspace();
+      final coordinator = DuressSessionCoordinator(
+        vault: _FakeVault(session),
+        workspace: workspace,
+      );
+
+      await expectLater(
+        coordinator.unlockLocalWorkspace('123456'),
+        throwsA(isA<StateError>()),
+      );
+      expect(session.closed, isTrue);
+      expect(workspace.opened, isFalse);
+    });
   });
 }
 
@@ -83,8 +102,9 @@ class _RejectingVault implements DuressVault {
 }
 
 class _FakeSession implements DuressSession {
-  _FakeSession({this.readFailure});
+  _FakeSession({this.readFailure, this.storageKeyFailure});
   final Object? readFailure;
+  final Object? storageKeyFailure;
   bool closed = false;
 
   @override
@@ -94,7 +114,10 @@ class _FakeSession implements DuressSession {
   }
 
   @override
-  Future<List<int>> readStorageKey() async => [4, 5, 6];
+  Future<List<int>> readStorageKey() async {
+    if (storageKeyFailure != null) throw storageKeyFailure!;
+    return [4, 5, 6];
+  }
 
   @override
   Future<void> close() async {

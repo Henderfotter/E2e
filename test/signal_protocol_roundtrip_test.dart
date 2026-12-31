@@ -108,7 +108,9 @@ void main() {
     // Signal message; the relay envelope does not implement crypto itself.
     expect(reply.type, CiphertextMessageType.signal);
     final replySignal = SignalMessage.deserialize(data: reply.ciphertext);
-    expect(replySignal.pqRatchet, isNotEmpty);
+    final replyPqRatchet = replySignal.pqRatchet();
+    expect(replyPqRatchet, isNotNull);
+    expect(replyPqRatchet!, isNotEmpty);
 
     expect(utf8.decode(await aliceCipher.decrypt(bobAddress, reply)), 'Hej från Bob');
 
@@ -117,7 +119,9 @@ void main() {
     );
     expect(followUp.type, CiphertextMessageType.signal);
     final followUpSignal = SignalMessage.deserialize(data: followUp.ciphertext);
-    expect(followUpSignal.pqRatchet, isNotEmpty);
+    final followUpPqRatchet = followUpSignal.pqRatchet();
+    expect(followUpPqRatchet, isNotNull);
+    expect(followUpPqRatchet!, isNotEmpty);
     expect(utf8.decode(await bobCipher.decrypt(aliceAddress, followUp)), 'Ratchet fortsätter');
   });
 }

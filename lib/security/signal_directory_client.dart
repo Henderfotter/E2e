@@ -3,8 +3,8 @@ import 'package:http/http.dart' as http;
 import 'package:libsignal/libsignal.dart';
 
 class SignalDirectoryClient {
-  SignalDirectoryClient({required this.baseUri, required this.accessToken, http.Client? client})
-      : _client = client ?? http.Client() {
+  SignalDirectoryClient({required this.baseUri, required this.accessToken, String? apiKey, http.Client? client})
+      : _apiKey = apiKey ?? '', _client = client ?? http.Client() {
     if (baseUri.scheme != 'https' && baseUri.host != 'localhost' && baseUri.host != '127.0.0.1') {
       throw ArgumentError('Gost directory requires HTTPS.');
     }
@@ -13,10 +13,12 @@ class SignalDirectoryClient {
 
   final Uri baseUri;
   final String accessToken;
+  final String _apiKey;
   final http.Client _client;
 
   Map<String, String> get _headers => {
     'authorization': 'Bearer $accessToken',
+    if (_apiKey.isNotEmpty) 'apikey': _apiKey,
     'content-type': 'application/json',
     'accept': 'application/json',
   };

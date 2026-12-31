@@ -186,15 +186,3 @@ class SafetyRecoveryBackup {
     return List<int>.generate(length, (_) => random.nextInt(256));
   }
 }
-).hasMatch(normalized)) {
-      throw const FormatException('Invalid Safety Recovery Key.');
-    }
-    return Uint8List.fromList(List<int>.generate(
-      32,
-      (index) => int.parse(normalized.substring(index * 2, index * 2 + 2), radix: 16),
-    ));
-  }
-}
-
-/// Versioned client-side AEAD backup. The service receives only [toJson]
-/// ciphertext and cannot decrypt it without the user's separate recovery key.

@@ -1,0 +1,90 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:libsignal/libsignal.dart';
+import 'package:gost/security/gost_key_value_store.dart';
+import 'package:gost/security/secure_signal_stores.dart';
+import 'package:gost/security/signal_identity_vault.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('signed and Kyber pre-key stores support the IDs written by the manager', () async {
+    await LibSignal.init();
+    final storage = _MemoryKeyValueStore();
+    final identityVault = SignalIdentityVault(keyValueStore: storage);
+    final stores = SecureSignalStores(
+      identityVault: identityVault,
+      keyValueStore: storage,
+    );
+    final identity = IdentityKeyPair.generate();
+
+    final signedPrivate = PrivateKey.generate();
+    final signedPublic = signedPrivate.getPublicKey();
+    final signed = SignedPreKeyRecord(
+      id: 7,
+      timestamp: BigInt.from(1),
+      publicKey: signedPublic,
+      privateKey: signedPrivate,
+      signature: identity.sign(message: signedPublic.serialize().toList()),
+    );
+
+    final kyberPair = KyberKeyPair.generate();
+    final kyberPublic = kyberPair.getPublicKey();
+    final kyber = KyberPreKeyRecord.create(
+      id: 9,
+      timestamp: BigInt.from(1),
+      keyPair: kyberPair,
+      signature: identity.sign(message: kyberPublic.serialize().toList()),
+    );
+
+    await stores.storeSignedPreKey(7, signed);
+    await stores.storeKyberPreKey(9, kyber);
+
+    expect(await stores.containsSignedPreKey(7), isTrue);
+    expect(await stores.containsKyberPreKey(9), isTrue);
+    expect((await stores.loadSignedPreKey(7))?.id, 7);
+    expect((await stores.loadKyberPreKey(9))?.id, 9);
+    expect(await stores.getAllSignedPreKeyIds(), contains(7));
+    expect(await stores.getAllKyberPreKeyIds(), contains(9));
+
+    await stores.removeSignedPreKey(7);
+    await stores.removeKyberPreKey(9);
+    expect(await stores.containsSignedPreKey(7), isFalse);
+    expect(await stores.containsKyberPreKey(9), isFalse);
+  });
+}
+
+class _MemoryKeyValueStore implements GostKeyValueStore {
+  final Map<String, String> values = {};
+
+  @override
+  Future<String?> read({required String key}) async => values[key];
+
+  @override
+  Future<void> write({required String key, required String value}) async {
+    values[key] = value;
+  }
+
+  @override
+  Future<void> delete({required String key}) async {
+    values.remove(key);
+  }
+
+  @override
+  Future<bool> containsKey({required String key}) async => values.containsKey(key);
+
+  @override
+  Future<Map<String, String>> readAll() async => Map<String, String>.from(values);
+
+  @override
+  Future<void> replaceAll(Map<String, String> values) async {
+    this.values
+      ..clear()
+      ..addAll(values);
+  }
+
+  @override
+  Future<void> close() async {}
+
+  @override
+  void dispose() {}
+}

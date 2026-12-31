@@ -39,6 +39,14 @@ class DuressVaultService {
   /// Create the real and decoy profiles as one staged file. The primary PIN
   /// profile stores only the Gost public ID; the decoy profile has no account
   /// identifier and is intentionally local-only.
+  Future<void> discardInterruptedSetup() async {
+    final path = await _path;
+    if (File(path).existsSync()) {
+      throw StateError('A completed vault must never be discarded as an interrupted setup.');
+    }
+    _SetupFiles(path).discardDraft();
+  }
+
   Future<void> create({
     required String primaryPin,
     required String decoyPin,
@@ -174,7 +182,43 @@ class DuressVaultService {
   }
 
   void _validatePin(String pin) {
-    if (!RegExp(r'^\\d{6,}$').hasMatch(pin)) {
+    if (!RegExp(r'^\\d{6,10}
+      throw ArgumentError('PIN must contain at least six digits.');
+    }
+  }
+}
+
+class _SetupFiles {
+  const _SetupFiles(this.path);
+  final String path;
+
+  String get _draft => '$path.new';
+
+  void create(void Function(String draftPath) build) {
+    if (File(path).existsSync() ||
+        File(_draft).existsSync() ||
+        File('$_draft.tmp').existsSync()) {
+      throw StateError('A vault or unfinished setup already exists.');
+    }
+    build(_draft);
+    if (File(path).existsSync()) {
+      throw StateError('A vault already exists.');
+    }
+    // The Rust handles hold no file lock between calls. Remove only the
+    // draft's empty lock file; keep the final lock file permanently.
+    final draftLock = File('$_draft.lock');
+    if (draftLock.existsSync()) draftLock.deleteSync();
+    File(_draft).renameSync(path);
+  }
+
+  void discardDraft() {
+    for (final suffix in ['', '.tmp', '.lock']) {
+      final file = File('$_draft$suffix');
+      if (file.existsSync()) file.deleteSync();
+    }
+  }
+}
+).hasMatch(pin)) {
       throw ArgumentError('PIN must contain at least six digits.');
     }
   }

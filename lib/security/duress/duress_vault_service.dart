@@ -64,7 +64,7 @@ class DuressVaultService {
           final secret = Uint8List.fromList(deviceSecret);
           Vault? vault;
           try {
-            vault = await Vault.withFile(
+            vault = Vault.withFile(
               path: path,
               config: VaultConfig(deviceSecret: secret),
             );

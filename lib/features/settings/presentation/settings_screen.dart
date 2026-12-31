@@ -3,10 +3,16 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../theme/gost_theme.dart';
 import '../../chat/data/local_chat_store.dart';
 import '../../../security/duress/safety_recovery_screen.dart';
+import '../../../security/duress/local_data_reset_dialog.dart';
 
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key, this.onLocalLock});
+  const SettingsScreen({
+    super.key,
+    this.onLocalLock,
+    this.onEraseLocalData,
+  });
   final VoidCallback? onLocalLock;
+  final Future<void> Function(String pin)? onEraseLocalData;
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
@@ -57,6 +63,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
             context,
             MaterialPageRoute<void>(builder: (_) => const SafetyRecoveryScreen()),
           ),
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.delete_sweep_outlined, color: GostTheme.muted),
+          title: const Text('Radera lokala Gost-profiler'),
+          subtitle: const Text('Raderar alla lokala profiler på den här telefonen. Ditt konto raderas inte.'),
+          onTap: widget.onEraseLocalData == null
+              ? null
+              : () => showDialog<void>(
+                    context: context,
+                    builder: (_) => LocalDataResetDialog(
+                      onConfirm: widget.onEraseLocalData!,
+                    ),
+                  ),
         ),
         const ListTile(
           contentPadding: EdgeInsets.zero,

@@ -226,6 +226,7 @@ class GostRuntime {
             'isMine': false,
             'verified': true,
           });
+          await relay.acknowledge(envelope.id);
         } catch (_) {
           // Un-decryptable data is never displayed as plaintext.
           continue;

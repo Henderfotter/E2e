@@ -214,6 +214,10 @@ class _SignedInBootstrapState extends State<_SignedInBootstrap> {
   }
 
   Future<void> _startFreshProfile() async {
+    await DuressProfileStorageContext.instance.storage.write(
+      key: 'gost.recovery.restore_decided',
+      value: 'true',
+    );
     await DuressProfileStorageContext.instance.storage.delete(
       key: 'gost.recovery.restore_pending',
     );

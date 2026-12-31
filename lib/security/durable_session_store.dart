@@ -20,6 +20,7 @@ class DurableSessionStore implements SessionStore {
 
   static const _databaseName = 'gost_signal_sessions.db';
   static const _passwordKey = 'gost.signal.session-db-password.v1';
+  static const _legacySessionPrefix = 'gost.signal.session.v1.';
   static const _table = 'signal_sessions';
 
   final FlutterSecureStorage _secureStorage;
@@ -76,6 +77,56 @@ class DurableSessionStore implements SessionStore {
         ''');
       },
     );
+    await _migrateLegacySessionRecords();
+  }
+
+  /// Migrate the previous secure-storage SessionStore exactly once, idempotently.
+  /// If the app is interrupted after the SQL transaction but before old keys
+  /// are deleted, the next launch safely replaces the same rows.
+  Future<void> _migrateLegacySessionRecords() async {
+    final legacy = await _secureStorage.readAll();
+    final entries = legacy.entries
+        .where((entry) => entry.key.startsWith(_legacySessionPrefix))
+        .toList();
+    if (entries.isEmpty) return;
+
+    final migrated = <Map<String, Object?>>[];
+    for (final entry in entries) {
+      final address = entry.key.substring(_legacySessionPrefix.length);
+      final separator = address.lastIndexOf('.');
+      if (separator <= 0) {
+        throw StateError('A legacy Signal session key is malformed.');
+      }
+      final name = Uri.decodeComponent(address.substring(0, separator));
+      final deviceId = int.tryParse(address.substring(separator + 1));
+      if (deviceId == null || deviceId <= 0) {
+        throw StateError('A legacy Signal session device ID is malformed.');
+      }
+      final bytes = base64Decode(entry.value);
+      // Validate before copying any legacy record into the new database.
+      SessionRecord.deserialize(bytes: bytes);
+      migrated.add({
+        'name': name,
+        'device_id': deviceId,
+        'record': bytes,
+        'updated_at': DateTime.now().toUtc().millisecondsSinceEpoch,
+      });
+    }
+
+    await _database.transaction((txn) async {
+      for (final row in migrated) {
+        await txn.insert(
+          _table,
+          row,
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+    });
+
+    // Delete legacy copies only after the SQLCipher transaction commits.
+    for (final entry in entries) {
+      await _secureStorage.delete(key: entry.key);
+    }
   }
 
   String _newPassword() {

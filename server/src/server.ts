@@ -143,7 +143,7 @@ const server = createServer(async (req, res) => {
       return send(res, 202, { accepted: true, id: message.id });
     }
 
-    const acknowledgeMatch = req.method === "DELETE" && url.pathname.match(/^\\/v1\\/messages\\/([0-9a-f-]{36})$/i);
+    const acknowledgeMatch = req.method === "DELETE" && url.pathname.match(/^\/v1\/messages\/([0-9a-f-]{36})$/i);
     if (acknowledgeMatch) {
       const result = await pool.query(
         "DELETE FROM messages WHERE id = $1 AND recipient_id = $2 RETURNING id",

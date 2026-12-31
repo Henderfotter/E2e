@@ -5,6 +5,9 @@ import '../../theme/gost_theme.dart';
 import '../../security/gost_runtime.dart';
 import '../../security/duress/duress_vault_service.dart';
 import '../../security/duress/duress_profile_storage_context.dart';
+import '../../security/duress/safety_recovery_backup.dart';
+import '../../security/duress/safety_recovery_backup_service.dart';
+import '../../security/duress/safety_recovery_restore_screen.dart';
 import '../../security/duress/duress_vault_setup_screen.dart';
 import '../chat/presentation/chat_list_screen.dart';
 
@@ -59,6 +62,7 @@ class _SignedInBootstrap extends StatefulWidget {
 
 class _SignedInBootstrapState extends State<_SignedInBootstrap> {
   bool _checkingVault = true;
+  bool _needsRestoreChoice = false;
   String? _publicId;
   String? _bootstrapError;
   late Future<void> _activation;
@@ -100,6 +104,17 @@ class _SignedInBootstrapState extends State<_SignedInBootstrap> {
       }
       if (state == DuressVaultState.interrupted) {
         throw StateError('En ofärdig lokal konfiguration finns. Gå tillbaka till låsskärmen.');
+      }
+      final restorePending = await DuressProfileStorageContext.instance.storage
+          .read(key: 'gost.recovery.restore_pending');
+      if (restorePending == 'true') {
+        if (mounted) {
+          setState(() {
+            _needsRestoreChoice = true;
+            _checkingVault = false;
+          });
+        }
+        return;
       }
       _activation = _activateRealProfile();
       await _activation;
@@ -154,25 +169,18 @@ class _SignedInBootstrapState extends State<_SignedInBootstrap> {
       storageBlobName: opened.storageBlobName!,
     );
     opened.dispose();
+    await DuressProfileStorageContext.instance.storage.write(
+      key: 'gost.recovery.restore_pending',
+      value: 'true',
+    );
     widget.onLocalVaultCreated();
     if (!mounted) return;
     setState(() {
-      _checkingVault = true;
+      _checkingVault = false;
+      _needsRestoreChoice = true;
       _publicId = null;
       _bootstrapError = null;
     });
-    try {
-      _activation = _activateRealProfile();
-      await _activation;
-      if (mounted) setState(() => _checkingVault = false);
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _checkingVault = false;
-          _bootstrapError = 'Det lokala skyddet skapades, men Gost kunde inte starta. Lås upp igen och försök.';
-        });
-      }
-    }
   }
 
   @override
@@ -190,6 +198,47 @@ class _SignedInBootstrapState extends State<_SignedInBootstrap> {
       _publicId = null;
       _bootstrapError = null;
       _prepare();
+    }
+  }
+
+  Future<void> _restoreProfile(String rawKey) async {
+    final key = SafetyRecoveryKey.decode(rawKey);
+    try {
+      await SafetyRecoveryBackupService.instance.restoreToActiveProfile(
+        recoveryKey: key,
+      );
+    } finally {
+      key.fillRange(0, key.length, 0);
+    }
+    await _finishLocalProfileActivation();
+  }
+
+  Future<void> _startFreshProfile() async {
+    await DuressProfileStorageContext.instance.storage.delete(
+      key: 'gost.recovery.restore_pending',
+    );
+    await _finishLocalProfileActivation();
+  }
+
+  Future<void> _finishLocalProfileActivation() async {
+    if (!mounted) return;
+    setState(() {
+      _checkingVault = true;
+      _needsRestoreChoice = false;
+      _bootstrapError = null;
+    });
+    try {
+      _activation = _activateRealProfile();
+      await _activation;
+      if (mounted) setState(() => _checkingVault = false);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _checkingVault = false;
+          _bootstrapError = 'Gost kunde inte aktivera den återställda profilen. Lås upp igen och försök.';
+        });
+      }
+      rethrow;
     }
   }
 
@@ -225,6 +274,12 @@ class _SignedInBootstrapState extends State<_SignedInBootstrap> {
             ),
           ),
         ),
+      );
+    }
+    if (_needsRestoreChoice) {
+      return SafetyRecoveryRestoreScreen(
+        onRestore: _restoreProfile,
+        onStartFresh: _startFreshProfile,
       );
     }
     if (_publicId != null) {

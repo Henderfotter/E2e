@@ -35,6 +35,7 @@ class _DuressBootstrapGateState extends State<DuressBootstrapGate> {
   bool _onlineAuth = false;
   bool _decoyOpen = false;
   bool _busy = false;
+  Timer? _idleTimer;
   String? _error;
   int _generation = 0;
   final _pin = TextEditingController();
@@ -48,6 +49,7 @@ class _DuressBootstrapGateState extends State<DuressBootstrapGate> {
 
   @override
   void dispose() {
+    _idleTimer?.cancel();
     _lifecycle.dispose();
     _pin.dispose();
     super.dispose();
@@ -66,8 +68,16 @@ class _DuressBootstrapGateState extends State<DuressBootstrapGate> {
     _lockToLocalGate();
   }
 
+  void _resetIdleTimer() {
+    _idleTimer?.cancel();
+    if (!_onlineAuth && !_decoyOpen) return;
+    _idleTimer = Timer(const Duration(minutes: 5), _lockToLocalGate);
+  }
+
   void _lockToLocalGate() {
     if (!mounted) return;
+    _idleTimer?.cancel();
+    _idleTimer = null;
     Navigator.of(context).popUntil((route) => route.isFirst);
     _generation++;
     _pin.clear();

@@ -48,6 +48,48 @@ class DuressVaultService {
     return DuressVaultState.empty;
   }
 
+  /// Universal, user-confirmed local reset. Deletes the vault first (which
+  /// keeps its lock file), then removes encrypted profile blobs and legacy
+  /// local preferences. The Android Keystore device key is intentionally kept.
+  Future<void> deleteVaultAndLocalData() async {
+    final path = await DuressDeviceSecret.vaultPath();
+    if (File(path).existsSync()) {
+      final deviceSecret = await DuressDeviceSecret.read(path);
+      try {
+        await Isolate.run(() async {
+          final secret = Uint8List.fromList(deviceSecret);
+          Vault? vault;
+          try {
+            vault = await Vault.withFile(
+              path: path,
+              config: VaultConfig(deviceSecret: secret),
+            );
+            await vault.delete();
+          } finally {
+            vault?.dispose();
+            _wipe(secret);
+          }
+        });
+      } finally {
+        _wipe(deviceSecret);
+      }
+      if (File(path).existsSync()) {
+        throw StateError('The local vault could not be deleted.');
+      }
+    }
+
+    const secure = FlutterSecureStorage();
+    final secureValues = await secure.readAll();
+    for (final key in secureValues.keys.where((key) =>
+        key == ProfileScopedSecureStorage.storageContainerKey ||
+        key.startsWith('gost.signal.') ||
+        key.startsWith('gost.conversation.secure.v1.'))) {
+      await secure.delete(key: key);
+    }
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.clear();
+  }
+
   Future<void> discardInterruptedSetup() async {
     final path = await _path;
     if (File(path).existsSync()) {

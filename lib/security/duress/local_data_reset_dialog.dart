@@ -79,6 +79,7 @@ class _LocalDataResetDialogState extends State<LocalDataResetDialog> {
             autocorrect: false,
             enableSuggestions: false,
             enableIMEPersonalizedLearning: false,
+            onChanged: (_) => setState(() {}),
             decoration: const InputDecoration(labelText: 'Bekräfta med PIN för öppen profil'),
           ),
           if (_error != null) ...[

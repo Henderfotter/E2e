@@ -211,7 +211,7 @@ class SecureSignalStores implements SessionStore, IdentityKeyStore,
       storage.containsKey(key: '$_kyberKeyPrefix$kyberPreKeyId');
 
   @override
-  Future<void> markKyberPreKeyUsed(
+  Future<bool> markKyberPreKeyUsed(
     int kyberPreKeyId,
     int signedPreKeyId,
     PublicKey baseKey,

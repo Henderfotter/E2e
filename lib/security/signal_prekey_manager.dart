@@ -18,11 +18,13 @@ class SignalPreKeyManager {
   }) : _storage = keyValueStore ?? FlutterGostKeyValueStore(storage: storage);
 
   static const int poolSize = 100;
-  static const int _signedPreKeyId = 1;
-  static const int _kyberPreKeyId = 1;
+  static const int _initialSignedPreKeyId = 1;
+  static const int _initialKyberPreKeyId = 1;
   static const String _manifestKey = 'gost.signal.prekeys.public.v1';
-  static const String _signedPreKeyStorageKey = 'gost.signal.signed-prekey.v1';
-  static const String _kyberPreKeyStorageKey = 'gost.signal.kyber-prekey.v1';
+  static const String _signedPreKeyPrefix = 'gost.signal.signed-prekey.';
+  static const String _kyberPreKeyPrefix = 'gost.signal.kyber-prekey.';
+  static const String _legacySignedPreKeyStorageKey = 'gost.signal.signed-prekey.v1';
+  static const String _legacyKyberPreKeyStorageKey = 'gost.signal.kyber-prekey.v1';
   static const String _oneTimePreKeyPrefix = 'gost.signal.prekey.';
 
   final GostKeyValueStore _storage;
@@ -282,6 +284,9 @@ class SignalPreKeyManager {
     }
     _publicBundle = bundle;
   }
+
+  static String _signedPreKeyKey(int id) => '$_signedPreKeyPrefix$id';
+  static String _kyberPreKeyKey(int id) => '$_kyberPreKeyPrefix$id';
 
   /// Allocates monotonically increasing positive IDs without wrapping.
   static List<int> nextPreKeyIds({required int startId, int count = poolSize}) {

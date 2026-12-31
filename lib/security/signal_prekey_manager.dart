@@ -64,7 +64,11 @@ class SignalPreKeyManager {
             signedMeta['id'] is! int ||
             (signedMeta['id'] as int) < 1 ||
             kyberMeta['id'] is! int ||
-            (kyberMeta['id'] as int) < 1) {
+            (kyberMeta['id'] as int) < 1 ||
+            signedMeta['publicKey'] is! String ||
+            signedMeta['signature'] is! String ||
+            kyberMeta['publicKey'] is! String ||
+            kyberMeta['signature'] is! String) {
           throw StateError('Saved Signal pre-key manifest does not match the identity.');
         }
         final signedId = signedMeta['id'] as int;
@@ -88,11 +92,19 @@ class SignalPreKeyManager {
         // consumption. Their absence is expected and must not trigger
         // regeneration or reuse of already-published IDs.
         if (complete) {
-          final manifestIds = (decoded['oneTimePreKeys'] as List)
+          final oneTimeEntries = (decoded['oneTimePreKeys'] as List);
+          final manifestIds = oneTimeEntries
               .whereType<Map>()
               .map((item) => item['id'])
               .whereType<int>()
               .toList();
+          for (final item in oneTimeEntries.whereType<Map>()) {
+            if (item['id'] is! int ||
+                item['publicKey'] is! String ||
+                base64Decode(item['publicKey'] as String).isEmpty) {
+              throw StateError('Saved one-time pre-key public material is invalid.');
+            }
+          }
           final allowedIds = manifestIds.toSet();
           if (manifestIds.length != poolSize ||
               allowedIds.length != poolSize ||

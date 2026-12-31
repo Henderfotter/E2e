@@ -190,8 +190,9 @@ class SignalPreKeyManager {
       value: base64Encode(kyberRecord.serialize()),
     );
 
-    // Commit the public manifest last. If generation is interrupted, the
-    // next launch safely replaces this incomplete pool before exposing it.
+    // Commit the public manifest last. If generation is interrupted before
+    // this point, startup fails closed rather than guessing whether orphaned
+    // keys may already have been published.
     final bundle = <String, dynamic>{
       'version': 1,
       'registrationId': identityVault.registrationId,
@@ -224,7 +225,9 @@ class SignalPreKeyManager {
     if (raw == null) throw StateError('No restored pre-key manifest exists.');
     final old = jsonDecode(raw);
     if (old is! Map ||
+        old['version'] != 1 ||
         old['oneTimePreKeys'] is! List ||
+        (old['oneTimePreKeys'] as List).length != poolSize ||
         old['signedPreKey'] is! Map ||
         old['kyberPreKey'] is! Map ||
         old['registrationId'] != identityVault.registrationId ||
@@ -245,7 +248,9 @@ class SignalPreKeyManager {
     final oldSignedId = old['signedPreKey']['id'];
     final oldKyberId = old['kyberPreKey']['id'];
     if (oldSignedId is! int ||
+        oldSignedId < 1 ||
         oldKyberId is! int ||
+        oldKyberId < 1 ||
         maxOneTimeId >= 0x7fffffff - poolSize ||
         oldSignedId >= 0x7ffffffe ||
         oldKyberId >= 0x7ffffffe) {

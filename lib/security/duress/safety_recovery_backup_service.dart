@@ -47,15 +47,16 @@ class SafetyRecoveryBackupService {
       'gost-recovery',
       body: const <String, String>{'action': 'fetch'},
     );
-    if (existing.status == 200) {
-      final data = Map<String, dynamic>.from(existing.data as Map);
-      final current = data['generation'];
+    if (existing.status < 200 || existing.status >= 300) {
+      throw StateError('Could not read the current recovery generation.');
+    }
+    final existingData = Map<String, dynamic>.from(existing.data as Map);
+    if (existingData['exists'] == true) {
+      final current = existingData['generation'];
       if (current is! num || !current.isFinite || current < 1) {
         throw StateError('The server recovery generation is invalid.');
       }
       generation = current.toInt() + 1;
-    } else if (existing.status != 404) {
-      throw StateError('Could not read the current recovery generation.');
     }
 
     final envelope = await SafetyRecoveryBackup.encrypt(
@@ -93,6 +94,9 @@ class SafetyRecoveryBackupService {
       throw StateError('No valid recovery backup is available for this account.');
     }
     final data = Map<String, dynamic>.from(response.data as Map);
+    if (data['exists'] != true) {
+      throw StateError('No recovery backup is available for this account.');
+    }
     final generationValue = data['generation'];
     final envelopeValue = data['envelope'];
     if (generationValue is! num || envelopeValue is! Map) {

@@ -49,8 +49,14 @@ class _SafetyRecoveryScreenState extends State<SafetyRecoveryScreen> {
     });
     try {
       key = SafetyRecoveryKey.decode(rawKey);
-      final generation = await SafetyRecoveryBackupService.instance
-          .uploadCurrentProfile(recoveryKey: key);
+      final service = SafetyRecoveryBackupService.instance;
+      final generation = await service.uploadCurrentProfile(recoveryKey: key);
+      final verified = await service.downloadAndDecrypt(recoveryKey: key);
+      if (verified.generation != generation) {
+        verified.records.clear();
+        throw StateError('The uploaded backup could not be verified.');
+      }
+      verified.records.clear();
       if (!mounted) return;
       setState(() {
         _generation = generation;

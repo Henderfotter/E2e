@@ -201,7 +201,12 @@ class GostRuntime {
       final envelopes = await relay.fetchInbox(userId);
       final pendingIds = <String>{};
       for (final envelope in envelopes) {
-        if (await conversations.containsMessage(envelope.senderId, envelope.id)) continue;
+        if (await conversations.containsMessage(envelope.senderId, envelope.id)) {
+          // A previous attempt may have persisted the plaintext but failed
+          // before acknowledging the relay. Retry the acknowledgement.
+          await relay.acknowledge(envelope.id);
+          continue;
+        }
         final remote = ProtocolAddress(name: envelope.senderId, deviceId: 1);
         if (!await stores.containsSession(remote) && await stores.getIdentity(remote) == null) {
           final existingProposal = _proposals[envelope.senderId];

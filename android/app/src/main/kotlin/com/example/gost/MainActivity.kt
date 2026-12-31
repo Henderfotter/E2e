@@ -11,6 +11,7 @@ import java.io.File
 import java.security.KeyStore
 import javax.crypto.KeyGenerator
 import javax.crypto.Mac
+import javax.crypto.SecretKey
 import javax.crypto.SecretKeyFactory
 
 class MainActivity : FlutterActivity() {
@@ -78,13 +79,15 @@ private object DeviceSecret {
             key = keyStore.getKey(ALIAS, null)
                 ?: throw IllegalStateException("Keystore did not retain the generated key")
         }
-        val keyInfo = SecretKeyFactory.getInstance(key.algorithm, "AndroidKeyStore")
-            .getKeySpec(key, KeyInfo::class.java)
+        val secretKey = key as? SecretKey
+            ?: throw IllegalStateException("Keystore returned a non-secret key")
+        val keyInfo = SecretKeyFactory.getInstance(secretKey.algorithm, "AndroidKeyStore")
+            .getKeySpec(secretKey, KeyInfo::class.java) as KeyInfo
         if (!keyInfo.isInsideSecureHardware) {
             throw IllegalStateException("Hardware-backed Keystore is required")
         }
         val mac = Mac.getInstance("HmacSHA256")
-        mac.init(key)
+        mac.init(secretKey)
         return mac.doFinal(LABEL.toByteArray(Charsets.UTF_8))
     }
 

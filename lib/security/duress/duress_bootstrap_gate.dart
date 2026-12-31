@@ -156,10 +156,11 @@ class _DuressBootstrapGateState extends State<DuressBootstrapGate> {
 
     try {
       await DuressVaultService.instance.deleteVaultAndLocalData();
-      if (!mounted || generation != _generation) return;
+      if (!mounted) return;
       setState(() {
         _vaultState = DuressVaultState.empty;
         _busy = false;
+        _error = null;
       });
     } catch (_) {
       await _load();

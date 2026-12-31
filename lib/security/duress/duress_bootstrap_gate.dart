@@ -113,6 +113,7 @@ class _DuressBootstrapGateState extends State<DuressBootstrapGate> {
       await ensureGostSupabase();
       if (!mounted || generation != _generation) return;
       setState(() => _onlineAuth = true);
+      _resetIdleTimer();
     } catch (_) {
       if (mounted && generation == _generation) {
         setState(() => _error = 'Kontotjänsten kunde inte startas.');

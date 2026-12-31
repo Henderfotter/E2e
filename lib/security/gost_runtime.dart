@@ -278,8 +278,8 @@ class GostRuntime {
       throw StateError('Gost är inte ansluten. Logga in igen.');
     }
     if (recipientUserId == userId) throw ArgumentError('Du kan inte skicka till dig själv.');
-    // Flush older messages first so the recipient sees them in send order.
-    await _flushPendingOutgoing(recipientUserId, session.accessToken);
+    // Append first, then flush the ordered outbox. If the relay is offline,
+    // a failed attempt to send an older item must not block queuing this one.
     final remote = ProtocolAddress(name: recipientUserId, deviceId: 1);
     if (!await stores.containsSession(remote)) {
       final identity = await stores.getIdentity(remote);

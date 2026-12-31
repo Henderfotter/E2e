@@ -17,6 +17,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
   List<Map<String, dynamic>> _messages = [];
   bool _loading = true;
   bool _sending = false;
+  bool _verifying = false;
+  bool _verified = false;
   String? _error;
   Timer? _pollTimer;
 
@@ -35,12 +37,78 @@ class _ConversationScreenState extends State<ConversationScreen> {
     super.dispose();
   }
 
-  Future<void> _refresh() async {
+  String _formatSafetyNumber(String value) {
+    final chunks = <String>[];
+    for (var i = 0; i < value.length; i += 5) {
+      chunks.add(value.substring(i, i + 5 > value.length ? value.length : i + 5));
+    }
+    return chunks.join(' ');
+  }
+
+  Future<bool> _confirmPeer(PeerVerificationProposal proposal, {required bool outgoing}) async {
+    if (_verifying) return false;
+    _verifying = true;
     try {
-      await GostRuntime.instance.receive();
+      final accepted = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => AlertDialog(
+          title: const Text('Verifiera säkerhetsnummer'),
+          content: SingleChildScrollView(child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Jämför numret med ${widget.contactName} via ett separat, betrott sätt – till exempel personligen eller via ett annat säkert samtal.'),
+              const SizedBox(height: 16),
+              SelectableText(_formatSafetyNumber(proposal.safetyNumber),
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, letterSpacing: 1.1)),
+              const SizedBox(height: 12),
+              const Text('Godkänn bara om båda enheterna visar exakt samma nummer.',
+                style: TextStyle(color: GostTheme.muted, fontSize: 12)),
+            ],
+          )),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Inte verifierat')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Numret stämmer')),
+          ],
+        ),
+      );
+      if (accepted == true) {
+        if (outgoing) {
+          await GostRuntime.instance.confirmOutgoing(proposal);
+        } else {
+          await GostRuntime.instance.approveIncoming(proposal);
+        }
+        return true;
+      }
+      GostRuntime.instance.discardProposal(proposal);
+      return false;
+    } finally {
+      _verifying = false;
+    }
+  }
+
+  Future<void> _refresh() async {
+    if (_verifying) return;
+    try {
+      final proposals = await GostRuntime.instance.receive();
+      for (final proposal in proposals) {
+        if (!mounted) return;
+        final approved = await _confirmPeer(proposal, outgoing: false);
+        if (!approved) continue;
+        // The original ciphertext remains in the relay until its retention
+        // period expires; fetch again now that the identity is trusted.
+        await GostRuntime.instance.receive();
+      }
       final saved = await GostRuntime.instance.messages(widget.contactId);
+      final verified = await GostRuntime.instance.isPeerVerified(widget.contactId);
       if (!mounted) return;
-      setState(() { _messages = saved; _loading = false; _error = null; });
+      setState(() {
+        _messages = saved;
+        _loading = false;
+        _error = null;
+        _verified = verified;
+      });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (_scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
       });
@@ -55,7 +123,15 @@ class _ConversationScreenState extends State<ConversationScreen> {
     if (text.isEmpty || _sending) return;
     setState(() { _sending = true; _error = null; });
     try {
-      await GostRuntime.instance.send(widget.contactId, text);
+      try {
+        await GostRuntime.instance.send(widget.contactId, text);
+      } on PeerVerificationRequired catch (verification) {
+        final accepted = await _confirmPeer(verification.proposal, outgoing: true);
+        if (!accepted) {
+          throw StateError('Säkerhetsnumret verifierades inte. Inget meddelande skickades.');
+        }
+        await GostRuntime.instance.send(widget.contactId, text);
+      }
       _controller.clear();
       await _refresh();
     } catch (error) {
@@ -87,7 +163,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
         const SizedBox(width: 10),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(widget.contactName, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-          const Text('Signal · konto-ID', style: TextStyle(fontSize: 11, color: GostTheme.muted)),
+          Text(_verified ? 'Signal · verifierad identitet' : 'Signal · identitet ej verifierad',
+            style: const TextStyle(fontSize: 11, color: GostTheme.muted)),
         ])),
       ]),
       actions: [IconButton(tooltip: 'Uppdatera', onPressed: _refresh, icon: const Icon(Icons.refresh))],
@@ -96,11 +173,13 @@ class _ConversationScreenState extends State<ConversationScreen> {
       Container(margin: const EdgeInsets.fromLTRB(16, 8, 16, 4), padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(color: GostTheme.accent.withValues(alpha: 0.08),
           borderRadius: BorderRadius.circular(12)),
-        child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Icon(Icons.lock_outline, color: GostTheme.accent, size: 15),
-          SizedBox(width: 7),
-          Flexible(child: Text('Meddelanden krypteras med Signal. Verifiera kontaktens säkerhetsnummer separat.',
-            style: TextStyle(color: GostTheme.accent, fontSize: 11))),
+        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          const Icon(Icons.lock_outline, color: GostTheme.accent, size: 15),
+          const SizedBox(width: 7),
+          Flexible(child: Text(_verified
+            ? 'Signal-kryptering aktiv · säkerhetsnummer verifierat'
+            : 'Verifiera säkerhetsnumret innan du skickar känsliga uppgifter.',
+            style: const TextStyle(color: GostTheme.accent, fontSize: 11))),
         ])),
       if (_error != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         child: Text(_error!, style: const TextStyle(color: Colors.orangeAccent, fontSize: 11))),

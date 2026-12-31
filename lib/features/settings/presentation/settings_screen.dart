@@ -67,8 +67,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.delete_sweep_outlined, color: GostTheme.muted),
-          title: const Text('Radera lokala Gost-profiler'),
-          subtitle: const Text('Raderar alla lokala profiler på den här telefonen. Ditt konto raderas inte.'),
+          title: const Text('Rensa lokal data'),
+          subtitle: const Text('Raderar lokal data på den här telefonen. Ditt konto raderas inte.'),
           onTap: widget.onEraseLocalData == null
               ? null
               : () => showDialog<void>(

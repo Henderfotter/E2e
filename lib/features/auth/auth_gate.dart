@@ -44,11 +44,11 @@ class AuthScreen extends StatefulWidget {
   @override State<AuthScreen> createState()=>_AuthScreenState();
 }
 class _AuthScreenState extends State<AuthScreen>{
-  final _id=TextEditingController(),_pin=TextEditingController();
+  final _id=TextEditingController(),_pin=TextEditingController(),_recovery=TextEditingController();
   _AuthMode _mode=_AuthMode.login;
   bool _busy=false;
   String? _error,_publicId,_recoveryKey,_pendingToken;
-  @override void dispose(){_id.dispose();_pin.dispose();super.dispose();}
+  @override void dispose(){_id.dispose();_pin.dispose();_recovery.dispose();super.dispose();}
 
   String _newRecoveryKey()=>List<int>.generate(32,(_)=>Random.secure().nextInt(256)).map((v)=>v.toRadixString(16).padLeft(2,'0')).join();
 
@@ -61,7 +61,8 @@ class _AuthScreenState extends State<AuthScreen>{
         'action':_mode==_AuthMode.register?'register':_mode==_AuthMode.recover?'recover':'login',
         if(_mode!=_AuthMode.register)'public_id':_id.text.trim(),
         if(_mode==_AuthMode.login)'pin':_pin.text.trim(),
-        if(_mode==_AuthMode.recover)'recovery_key':_pin.text.trim(),
+        if(_mode==_AuthMode.recover)'recovery_key':_recovery.text.trim(),
+        if(_mode==_AuthMode.recover)'new_pin':_pin.text.trim(),
         if(_mode==_AuthMode.register)'pin':_pin.text.trim(),
         if(_mode==_AuthMode.register)'recovery_key':recovery,
       });
@@ -94,10 +95,14 @@ class _AuthScreenState extends State<AuthScreen>{
       const SizedBox(height:28),
       if(!registering)TextField(controller:_id,autocorrect:false,textCapitalization:TextCapitalization.characters,decoration:const InputDecoration(labelText:'Ditt Gost-ID',hintText:'GOST-XXXXXXXXXX')),
       if(!registering)const SizedBox(height:12),
-      TextField(controller:_pin,obscureText:true,keyboardType:recovering?TextInputType.visiblePassword:TextInputType.number,decoration:InputDecoration(labelText:registering?'Välj PIN (6–10 siffror)':recovering?'Återställningsnyckel (64 tecken)':'Login-PIN',hintText:recovering?'Klistra in din återställningsnyckel':null)),
+      TextField(controller:_pin,obscureText:true,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:recovering?'Välj ny PIN (6–10 siffror)':registering?'Välj PIN (6–10 siffror)':'Login-PIN')),
+      if(recovering)...[
+        const SizedBox(height:12),
+        TextField(controller:_recovery,obscureText:true,keyboardType:TextInputType.visiblePassword,decoration:const InputDecoration(labelText:'Återställningsnyckel (64 tecken)')),
+      ],
       if(_error!=null)...[const SizedBox(height:12),Text(_error!,style:const TextStyle(color:Colors.redAccent))],
       const SizedBox(height:20),
-      FilledButton(onPressed:_busy?null:_submit,child:Text(_busy?'Arbetar…':registering?'Skapa konto':recovering?'Återställ konto':'Logga in')),
+      FilledButton(onPressed:_busy?null:_submit,child:Text(_busy?'Arbetar…':registering?'Skapa konto':recovering?'Återställ PIN och logga in':'Logga in')),
       if(!registering)...[
         _modeButton('Skapa nytt konto',_AuthMode.register),
         _modeButton('Jag har tappat min PIN – återställ med nyckel',_AuthMode.recover),

@@ -175,6 +175,10 @@ Deno.serve(async (req: Request) => {
   } catch (error) {
     const message = error instanceof Error ? error.message : "Request failed.";
     const status = message.toLowerCase().includes("invalid") || message.toLowerCase().includes("required") ? 400 : 500;
+    // Validation errors are fixed server-side constants; logging the category
+    // helps diagnose rejected public bundles without ever logging key bytes.
+    if (status === 400) console.warn("gost-relay validation rejected request:", message);
+    else console.error("gost-relay request failed:", message);
     return reply(status, { error: status === 500 ? "Internal server error." : message });
   }
 });

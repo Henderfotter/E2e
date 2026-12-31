@@ -131,7 +131,7 @@ class _SignedInBootstrapState extends State<_SignedInBootstrap> {
       debugPrint('Gost startup bootstrap failed: $error\n$stackTrace');
       if (mounted) {
         setState(() {
-          _bootstrapError = 'Gost kunde inte starta säkert. Inga lokala valvfiler har raderats.';
+          _bootstrapError = 'Gost kunde inte starta säkert. Inga valda filer har raderats.';
           _checkingVault = false;
         });
       }

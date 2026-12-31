@@ -68,7 +68,7 @@ class DuressVaultService {
               path: path,
               config: VaultConfig(deviceSecret: secret),
             );
-            await vault.delete();
+            vault.delete();
           } finally {
             vault?.dispose();
             _wipe(secret);
@@ -88,7 +88,7 @@ class DuressVaultService {
     for (final key in secureValues.keys.where((key) =>
         key == ProfileScopedSecureStorage.storageContainerKey ||
         key.startsWith('gost.signal.') ||
-        key.startsWith('gost.conversation.secure.v1.'))) {
+        (key == 'gost.conversation.secure.v1' || key.startsWith('gost.conversation.secure.v1.')))) {
       await secure.delete(key: key);
     }
     final preferences = await SharedPreferences.getInstance();
@@ -208,7 +208,7 @@ class DuressVaultService {
           try {
             final profile = session.profile();
             final blobKey = session.blobKey();
-            final storageBlobName = session.blobName('gost.secure-store.v1');
+            final storageBlobName = session.blobName();
             try {
               final decoded = jsonDecode(utf8.decode(profile.settings));
               if (decoded is! Map) {
@@ -246,7 +246,59 @@ class DuressVaultService {
   }
 
   static void _validatePin(String pin) {
-    if (!RegExp('^[0-9]{6,10}$').hasMatch(pin)) {
+    if (!RegExp(r'^[0-9]{6,10}.hasMatch(pin)) {
+      throw ArgumentError('PIN must contain 6–10 digits.');
+    }
+  }
+
+  static void _wipe(List<int> bytes) {
+    bytes.fillRange(0, bytes.length, 0);
+  }
+
+  static void _wipeProfile(Profile profile) {
+    _wipe(profile.secret);
+    _wipe(profile.settings);
+  }
+}
+
+class _SetupFiles {
+  const _SetupFiles(this.path);
+
+  final String path;
+
+  String get _draft => '$path.new';
+
+  void create(void Function(String draftPath) build) {
+    if (File(path).existsSync() ||
+        File(_draft).existsSync() ||
+        File('$_draft.tmp').existsSync()) {
+      throw StateError('A vault or unfinished setup already exists.');
+    }
+    try {
+      build(_draft);
+      if (File(path).existsSync()) {
+        throw StateError('A vault already exists.');
+      }
+      // Remove only the draft's empty lock file. The final lock is permanent.
+      final draftLock = File('$_draft.lock');
+      if (draftLock.existsSync()) draftLock.deleteSync();
+      File(_draft).renameSync(path);
+    } catch (_) {
+      // Only the unpublished draft is removed. Never touch the final vault or
+      // its permanent lock file on a failed setup.
+      discardDraft();
+      rethrow;
+    }
+  }
+
+  void discardDraft() {
+    for (final suffix in ['', '.tmp', '.lock']) {
+      final file = File('$_draft$suffix');
+      if (file.existsSync()) file.deleteSync();
+    }
+  }
+}
+).hasMatch(pin)) {
       throw ArgumentError('PIN must contain 6–10 digits.');
     }
   }

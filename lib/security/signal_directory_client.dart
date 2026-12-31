@@ -30,7 +30,21 @@ class SignalDirectoryClient {
       body: jsonEncode({'bundle': publicBundle}),
     );
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw SignalDirectoryException('Kunde inte publicera publika nycklar (${response.statusCode}).');
+      // Surface the relay's small, non-secret validation message so a rejected
+      // bundle can be diagnosed without logging any key material.
+      var detail = '';
+      try {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map<String, dynamic> && decoded['error'] is String) {
+          detail = (decoded['error'] as String).trim();
+        }
+      } catch (_) {
+        // Keep the stable status-only message for non-JSON gateway responses.
+      }
+      final suffix = detail.isEmpty ? '' : ': $detail';
+      throw SignalDirectoryException(
+        'Kunde inte publicera publika nycklar (${response.statusCode})$suffix.',
+      );
     }
   }
 

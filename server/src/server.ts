@@ -77,7 +77,7 @@ const server = createServer(async (req, res) => {
       return send(res, 200, { published: true, one_time_prekeys: bundle.oneTimePreKeys.length });
     }
 
-    const bundleMatch = req.method === "GET" && url.pathname.match(/^\\/v1\\/devices\\/([^/]+)\\/bundle$/);
+    const bundleMatch = req.method === "GET" && url.pathname.match(/^\/v1\/devices\/([^/]+)\/bundle$/);
     if (bundleMatch) {
       const targetUserId = decodeURIComponent(bundleMatch[1]);
       if (targetUserId.length < 1 || targetUserId.length > 128) return send(res, 400, { error: "Invalid user ID." });

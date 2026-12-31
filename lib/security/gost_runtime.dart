@@ -438,7 +438,7 @@ class SecureConversationStore {
     GostKeyValueStore? keyValueStore,
   }) : _storage = keyValueStore ?? FlutterGostKeyValueStore(storage: storage);
   final GostKeyValueStore _storage;
-  final Map<String, Future<void>> _appendTails = {};
+  static final Map<String, Future<void>> _appendTails = {};
 
   String _key(String contactId) => 'gost.conversation.secure.v1.${base64Url.encode(utf8.encode(contactId))}';
   String _outboxKey(String contactId) => 'gost.conversation.outbox.v1.${base64Url.encode(utf8.encode(contactId))}';

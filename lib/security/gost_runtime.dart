@@ -212,7 +212,8 @@ class GostRuntime {
     proposal.dispose();
   }
 
-  Future<void> send(String recipientUserId, String plaintext) async {
+  /// Returns true when delivered to the relay, false when safely queued locally.
+  Future<bool> send(String recipientUserId, String plaintext) async {
     final userId = _userId;
     final messaging = _messaging;
     final session = Supabase.instance.client.auth.currentSession;
@@ -220,6 +221,8 @@ class GostRuntime {
       throw StateError('Gost är inte ansluten. Logga in igen.');
     }
     if (recipientUserId == userId) throw ArgumentError('Du kan inte skicka till dig själv.');
+    // Flush older messages first so the recipient sees them in send order.
+    await _flushPendingOutgoing(recipientUserId, session);
     final remote = ProtocolAddress(name: recipientUserId, deviceId: 1);
     if (!await stores.containsSession(remote)) {
       final identity = await stores.getIdentity(remote);
@@ -256,23 +259,59 @@ class GostRuntime {
       ciphertext: Uint8List.fromList(utf8.encode(encodedCiphertext)),
       createdAt: DateTime.now().toUtc(),
     );
+    await conversations.queueOutgoing(
+      recipientUserId,
+      envelope: envelope.toJson(),
+      message: {
+        'id': envelope.id,
+        'text': plaintext,
+        'createdAt': envelope.createdAt.millisecondsSinceEpoch,
+        'isMine': true,
+        'verified': true,
+      },
+    );
+    try {
+      await _flushPendingOutgoing(recipientUserId, session);
+      return true;
+    } catch (_) {
+      // The encrypted envelope and local message are already durable. The
+      // next inbox refresh retries delivery without re-encrypting plaintext.
+      return false;
+    }
+  }
+
+  Future<void> _flushPendingOutgoing(
+    String contactId,
+    Session session,
+  ) async {
+    final pending = await conversations.pendingOutgoing(contactId);
+    if (pending.isEmpty) return;
+    final senderId = _userId;
+    if (senderId == null) throw StateError('Gost är inte ansluten.');
     final relay = CiphertextRelay(
       baseUri: Uri.parse(relayUrl),
       accessToken: session.accessToken,
       apiKey: GostAppConfig.supabasePublishableKey,
     );
     try {
-      await relay.enqueue(envelope);
+      for (final item in pending) {
+        final rawEnvelope = item['envelope'];
+        if (rawEnvelope is! Map) {
+          throw const FormatException('Ogiltigt väntande meddelande.');
+        }
+        final envelope = CiphertextEnvelope.fromJson(
+          Map<String, dynamic>.from(rawEnvelope),
+        );
+        if (envelope.senderId != senderId ||
+            envelope.recipientId != contactId) {
+          throw StateError('Väntande meddelande tillhör en annan profil eller kontakt.');
+        }
+        await relay.enqueue(envelope);
+        await conversations.markOutgoingSent(contactId, envelope.id);
+      }
     } finally {
       relay.close();
     }
-    await conversations.append(recipientUserId, {
-      'id': envelope.id,
-      'text': plaintext,
-      'createdAt': envelope.createdAt.millisecondsSinceEpoch,
-      'isMine': true,
-      'verified': true,
-    });
   }
 
   Future<List<PeerVerificationProposal>> receive() async {
@@ -280,6 +319,19 @@ class GostRuntime {
     final messaging = _messaging;
     final session = Supabase.instance.client.auth.currentSession;
     if (userId == null || messaging == null || session == null) return const [];
+    // Retry previously encrypted outbox entries on every inbox refresh. A
+    // transient network failure must not discard an already-ratcheted message.
+    try {
+      for (final contactId in await conversations.pendingContacts()) {
+        try {
+          await _flushPendingOutgoing(contactId, session);
+        } catch (_) {
+          // Keep the durable outbox and continue trying to receive messages.
+        }
+      }
+    } catch (_) {
+      // A damaged outbox must not prevent inbox access.
+    }
     final relay = CiphertextRelay(baseUri: Uri.parse(relayUrl), accessToken: session.accessToken, apiKey: GostAppConfig.supabasePublishableKey);
     final pending = <PeerVerificationProposal>[];
     try {
@@ -368,6 +420,7 @@ class SecureConversationStore {
   final Map<String, Future<void>> _appendTails = {};
 
   String _key(String contactId) => 'gost.conversation.secure.v1.${base64Url.encode(utf8.encode(contactId))}';
+  String _outboxKey(String contactId) => 'gost.conversation.outbox.v1.${base64Url.encode(utf8.encode(contactId))}';
 
   Future<T> _serializedAppend<T>(
     String contactId,
@@ -394,6 +447,93 @@ class SecureConversationStore {
     if (decoded is! List) return [];
     return decoded.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
   }
+
+  Future<List<Map<String, dynamic>>> pendingOutgoing(String contactId) async {
+    final raw = await _storage.read(key: _outboxKey(contactId));
+    if (raw == null) return [];
+    final decoded = jsonDecode(raw);
+    if (decoded is! List) throw const FormatException('Ogiltig lokal meddelandekö.');
+    return decoded.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
+  }
+
+  Future<List<String>> pendingContacts() async {
+    final all = await _storage.readAll();
+    const prefix = 'gost.conversation.outbox.v1.';
+    final contacts = <String>[];
+    for (final key in all.keys.where((key) => key.startsWith(prefix))) {
+      try {
+        final encoded = key.substring(prefix.length);
+        final contact = utf8.decode(base64Url.decode(encoded));
+        if (contact.isNotEmpty) contacts.add(contact);
+      } catch (_) {
+        // Ignore unrelated or malformed profile keys.
+      }
+    }
+    return contacts;
+  }
+
+  Future<void> queueOutgoing(
+    String contactId, {
+    required Map<String, Object> envelope,
+    required Map<String, dynamic> message,
+  }) => _serializedAppend(contactId, () async {
+        final pending = await pendingOutgoing(contactId);
+        final messageId = envelope['id'];
+        if (pending.any((item) =>
+            (item['envelope'] as Map?)?['id'] == messageId)) return;
+        pending.add({
+          'envelope': envelope,
+          'message': message,
+        });
+        // Persist ciphertext first. If the app stops between writes, the
+        // next retry can still deliver it and recreate the local history item.
+        await _storage.write(
+          key: _outboxKey(contactId),
+          value: jsonEncode(pending),
+        );
+        final items = await messages(contactId);
+        if (!items.any((item) => item['id'] == messageId)) {
+          items.add({...message, 'deliveryState': 'pending'});
+          await _storage.write(key: _key(contactId), value: jsonEncode(items));
+        }
+      });
+
+  Future<void> markOutgoingSent(String contactId, String messageId) =>
+      _serializedAppend(contactId, () async {
+        final pending = await pendingOutgoing(contactId);
+        final index = pending.indexWhere((item) =>
+            (item['envelope'] as Map?)?['id'] == messageId);
+        if (index < 0) return;
+        final queuedMessage = pending[index]['message'];
+        if (queuedMessage is! Map) {
+          throw const FormatException('Ogiltig lokal meddelandekö.');
+        }
+        final items = await messages(contactId);
+        final messageIndex = items.indexWhere((item) => item['id'] == messageId);
+        if (messageIndex < 0) {
+          items.add({
+            ...Map<String, dynamic>.from(queuedMessage),
+            'deliveryState': 'sent',
+          });
+        } else {
+          items[messageIndex] = {
+            ...items[messageIndex],
+            'deliveryState': 'sent',
+          };
+        }
+        // Mark local history before deleting the outbox entry. If a crash
+        // occurs here, retrying the same envelope is safe and idempotent.
+        await _storage.write(key: _key(contactId), value: jsonEncode(items));
+        pending.removeAt(index);
+        if (pending.isEmpty) {
+          await _storage.delete(key: _outboxKey(contactId));
+        } else {
+          await _storage.write(
+            key: _outboxKey(contactId),
+            value: jsonEncode(pending),
+          );
+        }
+      });
 
   Future<bool> containsMessage(String contactId, String messageId) async {
     final items = await messages(contactId);

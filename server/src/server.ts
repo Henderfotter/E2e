@@ -63,7 +63,11 @@ const server = createServer(async (req, res) => {
         for (const key of bundle.oneTimePreKeys) {
           await client.query(
             `INSERT INTO one_time_prekeys (user_id, prekey_id, public_key)
-             VALUES ($1,$2,$3) ON CONFLICT (user_id, prekey_id) DO NOTHING`,
+             SELECT $1,$2,$3
+             WHERE NOT EXISTS (
+               SELECT 1 FROM used_one_time_prekeys WHERE user_id = $1 AND prekey_id = $2
+             )
+             ON CONFLICT (user_id, prekey_id) DO NOTHING`,
             [userId, key.id, key.publicKey],
           );
         }
@@ -102,6 +106,13 @@ const server = createServer(async (req, res) => {
            RETURNING prekey_id, public_key`,
           [targetUserId],
         );
+        if (claimed.rowCount === 1) {
+          await client.query(
+            `INSERT INTO used_one_time_prekeys (user_id, prekey_id)
+             VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+            [targetUserId, claimed.rows[0].prekey_id],
+          );
+        }
         await client.query("COMMIT");
         const row = device.rows[0];
         return send(res, 200, {

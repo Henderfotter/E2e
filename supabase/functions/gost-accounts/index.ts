@@ -111,7 +111,7 @@ Deno.serve(async(req:Request)=>{
   }
   if(action==="me"){
    const authorization=req.headers.get("authorization")??"";
-   const token=authorization.replace(/^Bearer\\s+/i,"");
+   const token=authorization.toLowerCase().startsWith("bearer ")?authorization.slice(7).trim():authorization.trim();
    if(!token)return reply(401,{error:"Authentication required."});
    const {data:userData,error:userError}=await authClient.auth.getUser(token);
    if(userError||!userData.user)return reply(401,{error:"Authentication required."});

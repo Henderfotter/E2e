@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../theme/gost_theme.dart';
-import '../../chat/data/local_chat_store.dart';
 import '../../../security/duress/safety_recovery_screen.dart';
 import '../../../security/duress/local_data_reset_dialog.dart';
 import '../../../security/duress/panic_mode_screen.dart';

@@ -208,7 +208,7 @@ class DuressVaultService {
           try {
             final profile = session.profile();
             final blobKey = session.blobKey();
-            final storageBlobName = session.blobName();
+            final storageBlobName = session.blobName(logical: 'gost.profile.data.v1');
             try {
               final decoded = jsonDecode(utf8.decode(profile.settings));
               if (decoded is! Map) {
@@ -246,7 +246,7 @@ class DuressVaultService {
   }
 
   static void _validatePin(String pin) {
-    if (!RegExp(r'^[0-9]{6,10}.hasMatch(pin)) {
+    if (!RegExp(r'^[0-9]{6,10}) {
       throw ArgumentError('PIN must contain 6–10 digits.');
     }
   }
@@ -297,8 +297,7 @@ class _SetupFiles {
       if (file.existsSync()) file.deleteSync();
     }
   }
-}
-).hasMatch(pin)) {
+}).hasMatch(pin)) {
       throw ArgumentError('PIN must contain 6–10 digits.');
     }
   }

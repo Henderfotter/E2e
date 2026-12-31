@@ -23,6 +23,49 @@ void main() {
     expect(messages, hasLength(2));
   });
 
+  test('encrypted outgoing messages remain queued until relay delivery is confirmed', () async {
+    final storage = _MemoryKeyValueStore();
+    final conversations = SecureConversationStore(keyValueStore: storage);
+    const envelope = <String, Object>{
+      'id': 'message-1',
+      'sender_id': 'me',
+      'recipient_id': 'alice',
+      'ciphertext': 'AQIDBA==',
+      'created_at': '2026-12-31T12:00:00.000Z',
+    };
+    const message = <String, dynamic>{
+      'id': 'message-1',
+      'text': 'secret message',
+      'createdAt': 1798718400000,
+      'isMine': true,
+      'verified': true,
+    };
+
+    await conversations.queueOutgoing(
+      'alice',
+      envelope: envelope,
+      message: message,
+    );
+    await conversations.queueOutgoing(
+      'alice',
+      envelope: envelope,
+      message: message,
+    );
+
+    expect(await conversations.pendingContacts(), ['alice']);
+    expect(await conversations.pendingOutgoing('alice'), hasLength(1));
+    expect((await conversations.messages('alice')).single['deliveryState'], 'pending');
+
+    await conversations.markOutgoingSent('alice', 'message-1');
+
+    expect(await conversations.pendingOutgoing('alice'), isEmpty);
+    expect(await conversations.pendingContacts(), isEmpty);
+    final saved = await conversations.messages('alice');
+    expect(saved, hasLength(1));
+    expect(saved.single['text'], 'secret message');
+    expect(saved.single['deliveryState'], 'sent');
+  });
+
   test('signed and Kyber pre-key stores support the IDs written by the manager', () async {
     await LibSignal.init();
     final storage = _MemoryKeyValueStore();

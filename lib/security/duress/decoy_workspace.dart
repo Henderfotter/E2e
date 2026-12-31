@@ -40,10 +40,10 @@ class _DecoyWorkspaceState extends State<DecoyWorkspace> {
   Future<void> _load() async {
     try {
       final contacts = await LocalChatStore.instance.contacts();
-      if (mounted) setState(() {
+      if (mounted) { setState(() {
         _contacts = contacts;
         _loading = false;
-      });
+      }); }
     } catch (_) {
       if (mounted) setState(() => _loading = false);
     }

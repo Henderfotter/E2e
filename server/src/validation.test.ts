@@ -11,8 +11,8 @@ const valid = {
 const bundle = {
   registrationId: 123,
   identityKey: "AQID",
-  signedPreKey: { id: 1, publicKey: "AQID", signature: "AQID", timestamp: "2026-01-01T00:00:00.000Z" },
-  kyberPreKey: { id: 1, publicKey: "AQID", signature: "AQID", timestamp: "2026-01-01T00:00:00.000Z" },
+  signedPreKey: { id: 1, publicKey: "AQID", signature: "AQID", timestamp: "1798761600000" },
+  kyberPreKey: { id: 1, publicKey: "AQID", signature: "AQID", timestamp: "1798761600000" },
   oneTimePreKeys: [{ id: 1, publicKey: "AQID" }, { id: 2, publicKey: "BAUG" }],
 };
 

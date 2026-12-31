@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:libsignal/libsignal.dart';
 
 import 'duress_profile_storage_context.dart';
+import '../gost_runtime.dart';
 import 'safety_recovery_backup.dart';
 
 class SafetyRecoverySnapshot {
@@ -127,9 +128,22 @@ class SafetyRecoveryBackupService {
   Future<int> restoreToActiveProfile({
     required Uint8List recoveryKey,
   }) async {
+    final storage = DuressProfileStorageContext.instance.storage;
     final snapshot = await downloadAndDecrypt(recoveryKey: recoveryKey);
-    await DuressProfileStorageContext.instance.storage.replaceAll(snapshot.records);
-    return snapshot.generation;
+    final previous = await storage.readAll();
+    try {
+      await storage.replaceAll(snapshot.records);
+      // Initialize and validate the restored Signal stores without activating
+      // the relay. Rotate every published pre-key ID before the next publish.
+      await GostRuntime.instance.initialize(storage: storage);
+      await GostRuntime.instance.rotateRestoredPreKeys();
+      GostRuntime.instance.deactivate(disposeStorage: false);
+      return snapshot.generation;
+    } catch (_) {
+      GostRuntime.instance.deactivate(disposeStorage: false);
+      await storage.replaceAll(previous);
+      rethrow;
+    }
   }
 
   Future<void> _validateSignalSnapshot(Map<String, String> records) async {

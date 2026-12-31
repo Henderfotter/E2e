@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { Pool } from "pg";
 import { authenticate } from "./auth.js";
-import { parseLimit, parseMessage } from "./validation.js";
+import { parseLimit, parseMessage, parsePublicDeviceBundle } from "./validation.js";
 
 const port = Number(process.env.PORT ?? 8080);
 const databaseUrl = process.env.DATABASE_URL;
@@ -38,6 +38,86 @@ const server = createServer(async (req, res) => {
     }
 
     const userId = await authenticate(req.headers.authorization);
+
+    if (req.method === "PUT" && url.pathname === "/v1/devices/me/bundle") {
+      const body = await readJson(req) as Record<string, unknown>;
+      const bundle = parsePublicDeviceBundle(body?.bundle);
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query(
+          `INSERT INTO devices
+           (user_id, registration_id, identity_key, signed_prekey_id, signed_prekey_public,
+            signed_prekey_signature, kyber_prekey_id, kyber_prekey_public, kyber_prekey_signature, updated_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,now())
+           ON CONFLICT (user_id) DO UPDATE SET
+            registration_id=EXCLUDED.registration_id, identity_key=EXCLUDED.identity_key,
+            signed_prekey_id=EXCLUDED.signed_prekey_id, signed_prekey_public=EXCLUDED.signed_prekey_public,
+            signed_prekey_signature=EXCLUDED.signed_prekey_signature,
+            kyber_prekey_id=EXCLUDED.kyber_prekey_id, kyber_prekey_public=EXCLUDED.kyber_prekey_public,
+            kyber_prekey_signature=EXCLUDED.kyber_prekey_signature, updated_at=now()`,
+          [userId, bundle.registrationId, bundle.identityKey, bundle.signedPreKey.id,
+           bundle.signedPreKey.publicKey, bundle.signedPreKey.signature, bundle.kyberPreKey.id,
+           bundle.kyberPreKey.publicKey, bundle.kyberPreKey.signature],
+        );
+        for (const key of bundle.oneTimePreKeys) {
+          await client.query(
+            `INSERT INTO one_time_prekeys (user_id, prekey_id, public_key)
+             VALUES ($1,$2,$3) ON CONFLICT (user_id, prekey_id) DO NOTHING`,
+            [userId, key.id, key.publicKey],
+          );
+        }
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
+      }
+      return send(res, 200, { published: true, one_time_prekeys: bundle.oneTimePreKeys.length });
+    }
+
+    const bundleMatch = req.method === "GET" && url.pathname.match(/^\\/v1\\/devices\\/([^/]+)\\/bundle$/);
+    if (bundleMatch) {
+      const targetUserId = decodeURIComponent(bundleMatch[1]);
+      if (targetUserId.length < 1 || targetUserId.length > 128) return send(res, 400, { error: "Invalid user ID." });
+      if (targetUserId === userId) return send(res, 400, { error: "Cannot fetch your own bundle." });
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const device = await client.query(
+          `SELECT registration_id, identity_key, signed_prekey_id, signed_prekey_public,
+                  signed_prekey_signature, kyber_prekey_id, kyber_prekey_public, kyber_prekey_signature
+           FROM devices WHERE user_id = $1`,
+          [targetUserId],
+        );
+        if (device.rowCount !== 1) {
+          await client.query("ROLLBACK");
+          return send(res, 404, { error: "Device bundle not found." });
+        }
+        const claimed = await client.query(
+          `DELETE FROM one_time_prekeys WHERE (user_id, prekey_id) IN
+             (SELECT user_id, prekey_id FROM one_time_prekeys WHERE user_id = $1
+              ORDER BY prekey_id FOR UPDATE SKIP LOCKED LIMIT 1)
+           RETURNING prekey_id, public_key`,
+          [targetUserId],
+        );
+        await client.query("COMMIT");
+        const row = device.rows[0];
+        return send(res, 200, {
+          registrationId: row.registration_id,
+          identityKey: row.identity_key,
+          signedPreKey: { id: row.signed_prekey_id, publicKey: row.signed_prekey_public, signature: row.signed_prekey_signature },
+          kyberPreKey: { id: row.kyber_prekey_id, publicKey: row.kyber_prekey_public, signature: row.kyber_prekey_signature },
+          oneTimePreKey: claimed.rowCount ? { id: claimed.rows[0].prekey_id, publicKey: claimed.rows[0].public_key } : null,
+        });
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
+      }
+    }
 
     if (req.method === "POST" && url.pathname === "/v1/messages") {
       const message = parseMessage(await readJson(req));

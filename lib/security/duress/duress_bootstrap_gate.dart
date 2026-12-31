@@ -64,16 +64,24 @@ class _DuressBootstrapGateState extends State<DuressBootstrapGate> {
     _generation++;
     _pin.clear();
     if (!mounted) return;
-    if (_decoyOpen || _onlineAuth) {
-      if (_onlineAuth && _supabaseReady) {
-        unawaited(Supabase.instance.client.auth.signOut());
-      }
-      setState(() {
-        _decoyOpen = false;
-        _onlineAuth = false;
-        _busy = false;
-      });
+    final wasOnline = _onlineAuth;
+    setState(() {
+      _decoyOpen = false;
+      _onlineAuth = false;
+      _busy = false;
+    });
+    if (wasOnline && _supabaseReady) {
+      unawaited(_signOutAndReloadVault());
     }
+  }
+
+  Future<void> _signOutAndReloadVault() async {
+    try {
+      await Supabase.instance.client.auth.signOut();
+    } catch (_) {
+      // The local PIN gate remains in front even if remote sign-out fails.
+    }
+    await _load();
   }
 
   Future<void> _startOnlineAuth() async {

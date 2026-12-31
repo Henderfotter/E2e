@@ -128,7 +128,7 @@ class _SignedInBootstrapState extends State<_SignedInBootstrap> {
     } catch (error, stackTrace) {
       // Keep the user-facing message generic, but preserve the underlying
       // failure in Android/GitHub test logs so startup faults can be diagnosed.
-      debugPrint('Gost startup bootstrap failed: $error\\n$stackTrace');
+      debugPrint('Gost startup bootstrap failed: $error\n$stackTrace');
       if (mounted) {
         setState(() {
           _bootstrapError = 'Gost kunde inte starta säkert. Inga lokala valvfiler har raderats.';

@@ -76,5 +76,17 @@ Not yet complete or verified:
 - The account Edge Function's new authenticated me action is in source but has not been deployed.
 - The decoy screen is a minimal local workspace, not yet a full feature-matched chat UI.
 - iOS has no device-secret implementation and is not supported by this duress integration yet.
-- Recovery, panic PIN, destructive wipe, and encrypted Signal backup are not implemented. Panic wipe remains disabled.
+- Safety Recovery Key generation, client-side AEAD envelope code, manual backup UI, and ciphertext-only Edge Function/migration source have been added. They are not deployed or end-to-end verified yet.
+- Recovery restore UI and the required Signal pre-key rotation/second-device restore flow are not complete. Panic PIN and destructive wipe remain disabled.
+- Legacy global secure-storage and SharedPreferences values from earlier app versions have not yet been migrated or removed; the new runtime no longer reads them.
+- No tests have been run since the user requested one consolidated final test pass. CI APK builds and static type checks are separate from that final test pass.
 - No tests have been run since the user requested one consolidated final test pass. CI APK builds are separate from that final test pass.
+
+## Part 2 implementation progress
+
+- Signal identity, pre-keys, sessions, remote identities, sender keys, conversations, contacts and settings now use one opaque profile-scoped AES-GCM storage envelope. The encryption key and opaque namespace come from the unlocked vault slot. The primary slot's blob key is destroyed by the upstream panic wipe, so its remaining ciphertext cannot be decrypted through the app.
+- A separate 256-bit Safety Recovery Key generator and account-bound HKDF-SHA-256 + AES-256-GCM envelope are implemented. The account ID and monotonically increasing backup generation are authenticated as AAD.
+- A settings screen can generate a key, require the user to confirm it, and upload an encrypted snapshot. The key is not saved by Gost.
+- Source for a ciphertext-only recovery endpoint and monotonic-generation SQL migration is present. Neither has been deployed to the live Supabase project.
+
+The backup/restore path is intentionally not exposed as a complete recovery workflow yet. Restoring Signal state safely also requires validating the identity, rotating server-published one-time/signed/Kyber pre-keys without reusing consumed IDs, and restoring on a second physical device. Until those steps are implemented and verified, the panic slot is not configured and no wipe control is available.

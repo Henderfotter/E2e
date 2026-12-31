@@ -56,6 +56,7 @@ Exit gate: full device matrix and external security review. Do not market the fe
 4. The Safety Recovery Key must not be recoverable from the PIN. The server stores only authenticated ciphertext.
 5. If device-bound vault material is missing or hardware storage errors, fail closed without generating a replacement key over an existing vault.
 6. No destructive feature is enabled by documentation or UI alone; the implementation and consolidated validation gates must pass first.
+7. Dart VM strings and garbage-collected copies cannot be reliably zeroized. The implementation wipes mutable byte buffers on a best-effort basis; it does not claim forensic erasure.
 
 ## Current implementation status
 
@@ -77,7 +78,7 @@ Not yet complete or verified:
 - The decoy screen is a minimal local workspace, not yet a full feature-matched chat UI.
 - iOS has no device-secret implementation and is not supported by this duress integration yet.
 - Safety Recovery Key generation, client-side AEAD envelope code, manual backup UI, and ciphertext-only Edge Function/migration source have been added. They are not deployed or end-to-end verified yet.
-- A first-run restore-or-start-fresh screen now exists. Restore validates the account-bound envelope and Signal identity/pre-key manifest, then rotates signed, Kyber and one-time pre-key IDs before relay activation. This code has not been physically verified on a second device.
+- A first-run restore-or-start-fresh screen now exists. Restore validates the account-bound envelope and Signal identity/pre-key manifest, then rotates signed, Kyber and one-time pre-key IDs before relay activation. A new SQL migration makes bundle publication replace stale unclaimed server pre-keys while retaining the consumed-ID ledger. This code has not been physically verified on a second device.
 - Panic PIN and destructive wipe remain disabled.
 - Legacy global secure-storage and SharedPreferences values from earlier app versions have not yet been migrated or removed; the new runtime no longer reads them.
 - No tests have been run since the user requested one consolidated final test pass. CI APK builds and static type checks are separate from that final test pass.
@@ -92,4 +93,4 @@ Not yet complete or verified:
 - A neutral “Radera lokala Gost-profiler” action is present in both real and decoy workspaces. It asks for the open profile's PIN and checks the opaque profile blob name. If another slot opens (including a panic PIN opening the decoy), the app clears in-memory material and returns to the local gate without explaining which slot opened. A confirmed reset deletes the vault first, then the single encrypted profile container and legacy local preferences. It does not delete the Supabase account or remote mailbox.
 - Source for a ciphertext-only recovery endpoint and monotonic-generation SQL migration is present. Neither has been deployed to the live Supabase project.
 
-The backup/restore path is intentionally not exposed as a complete recovery workflow yet. Restoring Signal state safely also requires validating the identity, rotating server-published one-time/signed/Kyber pre-keys without reusing consumed IDs, and restoring on a second physical device. Until those steps are implemented and verified, the panic slot is not configured and no wipe control is available.
+The backup/restore path is implemented in the branch but not yet a production-ready recovery workflow. The recovery SQL migration and Edge Function, the updated accounts Edge Function, and the pre-key replacement migration must be deployed together after the consolidated tests. Restoring Signal state safely also requires validating the identity, rotating server-published one-time/signed/Kyber pre-keys without reusing consumed IDs, and restoring on a second physical device. Until those steps are implemented and verified, the panic slot is not configured and no wipe control is available.

@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - integration-signal-relay
+      - staging/gost-startup-fix
       - feature/random-id-pin-accounts
       - feature/duress-part-1-foundation
       - feature/duress-part-2-recovery

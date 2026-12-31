@@ -60,12 +60,14 @@ class ProfileScopedSecureStorage implements GostKeyValueStore {
   final FlutterSecureStorage _storage;
   final AesGcm _aead = AesGcm.with256bits();
 
+  static final Map<String, Future<void>> _globalTails = {};
   Future<void> _tail = Future<void>.value();
   bool _disposed = false;
 
   Future<T> _locked<T>(Future<T> Function() work) {
-    final previous = _tail;
+    final previous = _globalTails[blobName] ?? Future<void>.value();
     final done = Completer<void>();
+    _globalTails[blobName] = done.future;
     _tail = done.future;
     return () async {
       await previous;
@@ -74,6 +76,9 @@ class ProfileScopedSecureStorage implements GostKeyValueStore {
         return await work();
       } finally {
         done.complete();
+        if (identical(_globalTails[blobName], done.future)) {
+          _globalTails.remove(blobName);
+        }
       }
     }();
   }
@@ -171,7 +176,11 @@ class ProfileScopedSecureStorage implements GostKeyValueStore {
 
   @override
   void dispose() {
+    if (_disposed) return;
     _disposed = true;
-    _key.fillRange(0, _key.length, 0);
+    // Do not mutate key bytes while an in-flight AEAD operation is using them.
+    unawaited(_tail.whenComplete(() {
+      _key.fillRange(0, _key.length, 0);
+    }));
   }
 }

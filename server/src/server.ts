@@ -98,7 +98,7 @@ const server = createServer(async (req, res) => {
         const claimed = await client.query(
           `DELETE FROM one_time_prekeys WHERE (user_id, prekey_id) IN
              (SELECT user_id, prekey_id FROM one_time_prekeys WHERE user_id = $1
-              ORDER BY prekey_id FOR UPDATE SKIP LOCKED LIMIT 1)
+              ORDER BY prekey_id LIMIT 1 FOR UPDATE SKIP LOCKED)
            RETURNING prekey_id, public_key`,
           [targetUserId],
         );

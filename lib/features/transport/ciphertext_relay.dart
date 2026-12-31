@@ -6,7 +6,7 @@ import 'ciphertext_envelope.dart';
 /// POST /v1/messages; GET /v1/messages/inbox?recipient_id=<device-id>.
 class CiphertextRelay {
   CiphertextRelay({required Uri baseUri, required String accessToken, http.Client? client})
-      : _baseUri = baseUri, _accessToken = accessToken, _client = client ?? http.Client() {
+      : _baseUri = baseUri.path.endsWith('/') ? baseUri : baseUri.replace(path: '${baseUri.path}/'), _accessToken = accessToken, _client = client ?? http.Client() {
     if (baseUri.scheme != 'https' && baseUri.host != 'localhost' && baseUri.host != '127.0.0.1') {
       throw ArgumentError('Ciphertext relay must use HTTPS.');
     }
@@ -23,7 +23,7 @@ class CiphertextRelay {
   };
 
   Future<void> enqueue(CiphertextEnvelope envelope) async {
-    final result = await _client.post(_baseUri.resolve('/v1/messages'),
+    final result = await _client.post(_baseUri.resolve('v1/messages'),
       headers: _headers, body: jsonEncode(envelope.toJson()));
     if (result.statusCode < 200 || result.statusCode >= 300) {
       throw RelayException('Relay rejected message (${result.statusCode}).');
@@ -32,7 +32,7 @@ class CiphertextRelay {
 
   Future<void> acknowledge(String messageId) async {
     final response = await _client.delete(
-      _baseUri.resolve('/v1/messages/${Uri.encodeComponent(messageId)}'),
+      _baseUri.resolve('v1/messages/${Uri.encodeComponent(messageId)}'),
       headers: _headers,
     );
     if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -42,7 +42,7 @@ class CiphertextRelay {
 
   Future<List<CiphertextEnvelope>> fetchInbox(String recipientDeviceId) async {
     if (recipientDeviceId.trim().isEmpty) throw ArgumentError('Recipient device ID cannot be empty.');
-    final uri = _baseUri.resolve('/v1/messages/inbox').replace(
+    final uri = _baseUri.resolve('v1/messages/inbox').replace(
       queryParameters: {'recipient_id': recipientDeviceId});
     final result = await _client.get(uri, headers: _headers);
     if (result.statusCode < 200 || result.statusCode >= 300) {

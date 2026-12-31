@@ -273,7 +273,7 @@ class SignalPreKeyManager {
       });
     }
 
-    final signedId = (oldSignedId as int) + 1;
+    final signedId = oldSignedId + 1;
     final signedPrivateKey = PrivateKey.generate();
     final signedPublicKey = signedPrivateKey.getPublicKey();
     final signedSignature = identityVault.sign(signedPublicKey.serialize());
@@ -289,7 +289,7 @@ class SignalPreKeyManager {
       value: base64Encode(signedRecord.serialize()),
     );
 
-    final kyberId = (oldKyberId as int) + 1;
+    final kyberId = oldKyberId + 1;
     final kyberKeyPair = KyberKeyPair.generate();
     final kyberPublicKey = kyberKeyPair.getPublicKey();
     final kyberSignature = identityVault.sign(kyberPublicKey.serialize());

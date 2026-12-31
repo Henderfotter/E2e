@@ -25,6 +25,7 @@ class GostRuntime {
   final SecureConversationStore conversations = SecureConversationStore();
   SignalMessagingService? _messaging;
   String? _userId;
+  final Map<String, PeerVerificationProposal> _proposals = {};
 
   bool get isConfigured => relayUrl.isNotEmpty;
 
@@ -42,16 +43,18 @@ class GostRuntime {
     );
     final session = Supabase.instance.client.auth.currentSession;
     if (session == null) throw StateError('Du är inte inloggad.');
-    final directory = SignalDirectoryClient(
-      baseUri: Uri.parse(relayUrl),
-      accessToken: session.accessToken,
-    );
+    final directory = _directory(session.accessToken);
     try {
       await directory.publish(preKeyManager.publicBundle);
     } finally {
       directory.close();
     }
   }
+
+  SignalDirectoryClient _directory(String token) => SignalDirectoryClient(
+    baseUri: Uri.parse(relayUrl),
+    accessToken: token,
+  );
 
   String _newUuid() {
     final random = Random.secure();
@@ -60,6 +63,72 @@ class GostRuntime {
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
     final hex = bytes.map((v) => v.toRadixString(16).padLeft(2, '0')).join();
     return '${hex.substring(0,8)}-${hex.substring(8,12)}-${hex.substring(12,16)}-${hex.substring(16,20)}-${hex.substring(20)}';
+  }
+
+  Future<PeerVerificationProposal> preparePeer(String peerId) async {
+    final userId = _userId;
+    final session = Supabase.instance.client.auth.currentSession;
+    if (userId == null || session == null) throw StateError('Du är inte inloggad.');
+    final remote = ProtocolAddress(name: peerId, deviceId: 1);
+    final existing = await stores.getIdentity(remote);
+    final directory = _directory(session.accessToken);
+    try {
+      final bundle = await directory.fetchBundle(peerId);
+      final identity = PublicKey.deserialize(bytes: bundle.identityKey());
+      if (existing != null && base64Encode(existing.serialize()) != base64Encode(identity.serialize())) {
+        bundle.dispose();
+        identity.dispose();
+        throw StateError('Kontaktens Signal-identitet har ändrats. Skicka inte meddelanden förrän nyckeln har verifierats och återställts säkert.');
+      }
+      final fingerprint = Fingerprint(
+        iterations: 5200,
+        version: 2,
+        localIdentifier: utf8.encode(userId),
+        localPublicKey: identityVault.publicIdentityKey,
+        remoteIdentifier: utf8.encode(peerId),
+        remotePublicKey: bundle.identityKey(),
+      );
+      final proposal = PeerVerificationProposal(
+        peerId: peerId,
+        bundle: bundle,
+        safetyNumber: fingerprint.displayString(),
+      );
+      fingerprint.dispose();
+      identity.dispose();
+      _proposals[peerId] = proposal;
+      return proposal;
+    } finally {
+      directory.close();
+    }
+  }
+
+  Future<bool> isPeerVerified(String peerId) async =>
+      await stores.getIdentity(ProtocolAddress(name: peerId, deviceId: 1)) != null;
+
+  Future<void> confirmOutgoing(PeerVerificationProposal proposal) async {
+    final messaging = _messaging;
+    if (messaging == null) throw StateError('Gost är inte ansluten.');
+    final remote = ProtocolAddress(name: proposal.peerId, deviceId: 1);
+    final identity = PublicKey.deserialize(bytes: proposal.bundle.identityKey());
+    await stores.saveIdentity(remote, identity);
+    identity.dispose();
+    await messaging.establishSession(remote, proposal.bundle);
+    _proposals.remove(proposal.peerId);
+    proposal.dispose();
+  }
+
+  Future<void> approveIncoming(PeerVerificationProposal proposal) async {
+    final remote = ProtocolAddress(name: proposal.peerId, deviceId: 1);
+    final identity = PublicKey.deserialize(bytes: proposal.bundle.identityKey());
+    await stores.saveIdentity(remote, identity);
+    identity.dispose();
+    _proposals.remove(proposal.peerId);
+    proposal.dispose();
+  }
+
+  void discardProposal(PeerVerificationProposal proposal) {
+    _proposals.remove(proposal.peerId);
+    proposal.dispose();
   }
 
   Future<void> send(String recipientUserId, String plaintext) async {
@@ -72,13 +141,24 @@ class GostRuntime {
     if (recipientUserId == userId) throw ArgumentError('Du kan inte skicka till dig själv.');
     final remote = ProtocolAddress(name: recipientUserId, deviceId: 1);
     if (!await stores.containsSession(remote)) {
-      final directory = SignalDirectoryClient(
-        baseUri: Uri.parse(relayUrl),
-        accessToken: session.accessToken,
-      );
+      final identity = await stores.getIdentity(remote);
+      if (identity == null) {
+        final proposal = await preparePeer(recipientUserId);
+        throw PeerVerificationRequired(proposal);
+      }
+      final directory = _directory(session.accessToken);
       try {
         final bundle = await directory.fetchBundle(recipientUserId);
+        final current = PublicKey.deserialize(bytes: bundle.identityKey());
+        final matches = base64Encode(identity.serialize()) == base64Encode(current.serialize());
+        current.dispose();
+        identity.dispose();
+        if (!matches) {
+          bundle.dispose();
+          throw StateError('Kontaktens Signal-identitet har ändrats. Ny verifiering krävs.');
+        }
         await messaging.establishSession(remote, bundle);
+        bundle.dispose();
       } finally {
         directory.close();
       }
@@ -105,47 +185,77 @@ class GostRuntime {
       'text': plaintext,
       'createdAt': envelope.createdAt.millisecondsSinceEpoch,
       'isMine': true,
-      'verified': false,
+      'verified': true,
     });
   }
 
-  Future<List<Map<String, dynamic>>> messages(String contactId) =>
-      conversations.messages(contactId);
-
-  Future<List<Map<String, dynamic>>> receive() async {
+  Future<List<PeerVerificationProposal>> receive() async {
     final userId = _userId;
     final messaging = _messaging;
     final session = Supabase.instance.client.auth.currentSession;
     if (userId == null || messaging == null || session == null) return const [];
     final relay = CiphertextRelay(baseUri: Uri.parse(relayUrl), accessToken: session.accessToken);
+    final pending = <PeerVerificationProposal>[];
     try {
       final envelopes = await relay.fetchInbox(userId);
-      final received = <Map<String, dynamic>>[];
       for (final envelope in envelopes) {
         if (await conversations.containsMessage(envelope.senderId, envelope.id)) continue;
+        final remote = ProtocolAddress(name: envelope.senderId, deviceId: 1);
+        if (!await stores.containsSession(remote) && await stores.getIdentity(remote) == null) {
+          final existingProposal = _proposals[envelope.senderId];
+          if (existingProposal != null) {
+            pending.add(existingProposal);
+          } else {
+            try {
+              pending.add(await preparePeer(envelope.senderId));
+            } catch (_) {
+              // No identity is trusted or plaintext shown if lookup fails.
+            }
+          }
+          continue;
+        }
         try {
-          final remote = ProtocolAddress(name: envelope.senderId, deviceId: 1);
           final encoded = utf8.decode(envelope.ciphertext, allowMalformed: false);
           final plaintext = await messaging.decrypt(remote, encoded);
-          final item = {
+          await conversations.append(envelope.senderId, {
             'id': envelope.id,
             'text': plaintext,
             'createdAt': envelope.createdAt.millisecondsSinceEpoch,
             'isMine': false,
-            'verified': false,
-          };
-          await conversations.append(envelope.senderId, item);
-          received.add(item);
+            'verified': true,
+          });
         } catch (_) {
           // Un-decryptable data is never displayed as plaintext.
           continue;
         }
       }
-      return received;
+      return pending;
     } finally {
       relay.close();
     }
   }
+
+  Future<List<Map<String, dynamic>>> messages(String contactId) =>
+      conversations.messages(contactId);
+}
+
+class PeerVerificationProposal {
+  PeerVerificationProposal({
+    required this.peerId,
+    required this.bundle,
+    required this.safetyNumber,
+  });
+  final String peerId;
+  final PreKeyBundle bundle;
+  final String safetyNumber;
+  void dispose() => bundle.dispose();
+}
+
+class PeerVerificationRequired implements Exception {
+  const PeerVerificationRequired(this.proposal);
+  final PeerVerificationProposal proposal;
+  @override
+  String toString() => 'Kontaktens säkerhetsnummer måste verifieras först.';
 }
 
 class SecureConversationStore {

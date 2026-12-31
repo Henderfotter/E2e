@@ -60,6 +60,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         const ListTile(
           contentPadding: EdgeInsets.zero,
+          leading: Icon(Icons.warning_amber_outlined, color: GostTheme.muted),
+          title: Text('Panic Mode'),
+          subtitle: Text('Avstängt tills Safety Recovery har verifierats på en annan fysisk enhet.'),
+        ),
+        const ListTile(
+          contentPadding: EdgeInsets.zero,
           leading: Icon(Icons.lock_outline, color: GostTheme.accent),
           title: Text('Signal Protocol'),
           subtitle: Text('PQXDH och Double Ratchet används för en-till-en-meddelanden. Säkerhetsnummer måste jämföras manuellt.'),
@@ -68,7 +74,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           contentPadding: EdgeInsets.zero,
           leading: Icon(Icons.key_outlined, color: GostTheme.accent),
           title: Text('Nyckellagring'),
-          subtitle: Text('Nycklar och sessionsdata sparas i plattformens säkra lagring. Transaktions- och återställningsskydd måste verifieras före produktionsbruk.'),
+          subtitle: Text('Signal-nycklar, sessioner och chattdata är krypterade separat per lokal vault-profil. Android Keystore skyddar profilnyckeln.'),
         ),
         const SizedBox(height: 24),
         const _SectionTitle('OM GOST'),

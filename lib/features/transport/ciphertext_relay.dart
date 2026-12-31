@@ -1,0 +1,54 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'ciphertext_envelope.dart';
+
+/// Adapter for an untrusted mailbox. The API accepts ciphertext bytes only.
+/// POST /v1/messages; GET /v1/messages/inbox?recipient_id=<device-id>.
+class CiphertextRelay {
+  CiphertextRelay({required Uri baseUri, required String accessToken, http.Client? client})
+      : _baseUri = baseUri, _accessToken = accessToken, _client = client ?? http.Client() {
+    if (baseUri.scheme != 'https' && baseUri.host != 'localhost' && baseUri.host != '127.0.0.1') {
+      throw ArgumentError('Ciphertext relay must use HTTPS.');
+    }
+    if (accessToken.trim().isEmpty) throw ArgumentError('An authenticated access token is required.');
+  }
+
+  final Uri _baseUri;
+  final String _accessToken;
+  final http.Client _client;
+  Map<String, String> get _headers => {
+    'authorization': 'Bearer $_accessToken',
+    'content-type': 'application/json',
+    'accept': 'application/json',
+  };
+
+  Future<void> enqueue(CiphertextEnvelope envelope) async {
+    final result = await _client.post(_baseUri.resolve('/v1/messages'),
+      headers: _headers, body: jsonEncode(envelope.toJson()));
+    if (result.statusCode < 200 || result.statusCode >= 300) {
+      throw RelayException('Relay rejected message (${result.statusCode}).');
+    }
+  }
+
+  Future<List<CiphertextEnvelope>> fetchInbox(String recipientDeviceId) async {
+    if (recipientDeviceId.trim().isEmpty) throw ArgumentError('Recipient device ID cannot be empty.');
+    final uri = _baseUri.resolve('/v1/messages/inbox').replace(
+      queryParameters: {'recipient_id': recipientDeviceId});
+    final result = await _client.get(uri, headers: _headers);
+    if (result.statusCode < 200 || result.statusCode >= 300) {
+      throw RelayException('Relay inbox request failed (${result.statusCode}).');
+    }
+    final decoded = jsonDecode(result.body);
+    if (decoded is! List) throw const FormatException('Relay inbox response must be a JSON array.');
+    return decoded.map((item) => CiphertextEnvelope.fromJson(Map<String, dynamic>.from(item as Map))).toList(growable: false);
+  }
+
+  void close() => _client.close();
+}
+
+class RelayException implements Exception {
+  const RelayException(this.message);
+  final String message;
+  @override
+  String toString() => 'RelayException: $message';
+}

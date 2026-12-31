@@ -108,8 +108,9 @@ class _DuressBootstrapGateState extends State<DuressBootstrapGate> {
   Future<void> _confirmLocalReset(String pin) async {
     if (_busy) throw StateError('A local operation is already in progress.');
     final activeBlobName = DuressProfileStorageContext.instance.storageBlobName;
+    final verificationGeneration = _generation;
     final result = await DuressVaultService.instance.unlock(pin);
-    if (!mounted) {
+    if (!mounted || verificationGeneration != _generation) {
       result.dispose();
       return;
     }

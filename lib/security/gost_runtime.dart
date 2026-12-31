@@ -222,7 +222,7 @@ class GostRuntime {
     }
     if (recipientUserId == userId) throw ArgumentError('Du kan inte skicka till dig själv.');
     // Flush older messages first so the recipient sees them in send order.
-    await _flushPendingOutgoing(recipientUserId, session);
+    await _flushPendingOutgoing(recipientUserId, session.accessToken);
     final remote = ProtocolAddress(name: recipientUserId, deviceId: 1);
     if (!await stores.containsSession(remote)) {
       final identity = await stores.getIdentity(remote);
@@ -271,7 +271,7 @@ class GostRuntime {
       },
     );
     try {
-      await _flushPendingOutgoing(recipientUserId, session);
+      await _flushPendingOutgoing(recipientUserId, session.accessToken);
       return true;
     } catch (_) {
       // The encrypted envelope and local message are already durable. The
@@ -282,7 +282,7 @@ class GostRuntime {
 
   Future<void> _flushPendingOutgoing(
     String contactId,
-    Session session,
+    String accessToken,
   ) async {
     final pending = await conversations.pendingOutgoing(contactId);
     if (pending.isEmpty) return;
@@ -290,7 +290,7 @@ class GostRuntime {
     if (senderId == null) throw StateError('Gost är inte ansluten.');
     final relay = CiphertextRelay(
       baseUri: Uri.parse(relayUrl),
-      accessToken: session.accessToken,
+      accessToken: accessToken,
       apiKey: GostAppConfig.supabasePublishableKey,
     );
     try {
@@ -324,7 +324,7 @@ class GostRuntime {
     try {
       for (final contactId in await conversations.pendingContacts()) {
         try {
-          await _flushPendingOutgoing(contactId, session);
+          await _flushPendingOutgoing(contactId, session.accessToken);
         } catch (_) {
           // Keep the durable outbox and continue trying to receive messages.
         }

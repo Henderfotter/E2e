@@ -140,8 +140,8 @@ class _DuressBootstrapGateState extends State<DuressBootstrapGate> {
       _decoyOpen = false;
       _error = null;
     });
-    DuressProfileStorageContext.instance.clear();
-    GostRuntime.instance.deactivate();
+    GostRuntime.instance.deactivate(disposeStorage: false);
+    await DuressProfileStorageContext.instance.clearAndWait();
     if (_supabaseReady) {
       try {
         await Supabase.instance.client.auth.signOut();

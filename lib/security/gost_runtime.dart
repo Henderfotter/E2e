@@ -204,9 +204,19 @@ class GostRuntime {
     // one-time pre-key. If the bundle changed while the dialog was open, do
     // not pin the stale identity that the user did not actually approve.
     final directory = _directory(session.accessToken);
+    PreKeyBundle? preview;
     PreKeyBundle? bundle;
     PublicKey? identity;
     try {
+      // First inspect the current identity without consuming a one-time key.
+      preview = await directory.fetchBundle(proposal.peerId, claimPreKey: false);
+      if (base64Encode(preview.identityKey()) !=
+          base64Encode(proposal.bundle.identityKey())) {
+        throw StateError('Kontaktens Signal-identitet ändrades under verifieringen. Börja om med ett nytt säkerhetsnummer.');
+      }
+
+      // Only claim a one-time key after the current identity still matches the
+      // fingerprint the user approved. Re-check the claimed bundle as well.
       bundle = await directory.fetchBundle(proposal.peerId, claimPreKey: true);
       if (base64Encode(bundle.identityKey()) !=
           base64Encode(proposal.bundle.identityKey())) {
@@ -217,6 +227,7 @@ class GostRuntime {
       await messaging.establishSession(remote, bundle);
     } finally {
       identity?.dispose();
+      preview?.dispose();
       bundle?.dispose();
       directory.close();
       _proposals.remove(proposal.peerId);

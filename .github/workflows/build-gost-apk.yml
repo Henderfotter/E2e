@@ -19,6 +19,7 @@ on:
       - feature/random-id-pin-accounts
       - feature/duress-part-1-foundation
       - feature/duress-part-2-recovery
+      - feature/duress-part-3-panic-safety
 
 concurrency:
   group: gost-apk-${{ github.ref }}

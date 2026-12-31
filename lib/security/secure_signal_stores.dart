@@ -181,10 +181,7 @@ class SecureSignalStores implements SessionStore, IdentityKeyStore,
 
   @override
   Future<KyberPreKeyRecord?> loadKyberPreKey(int kyberPreKeyId) async {
-    if (kyberPreKeyId != 1 ||
-        await storage.containsKey(key: '$_kyberUsedPrefix$kyberPreKeyId')) {
-      return null;
-    }
+    if (kyberPreKeyId != 1) return null;
     final raw = await storage.read(key: _kyberKey);
     return raw == null
         ? null
@@ -210,8 +207,9 @@ class SecureSignalStores implements SessionStore, IdentityKeyStore,
     final agreement = '$_kyberAgreementPrefix$kyberPreKeyId.$signedPreKeyId.'
         '${base64Url.encode(baseKey.serialize())}';
     if (await storage.containsKey(key: agreement)) return false;
+    // A Kyber pre-key can support multiple distinct agreements. Only reject
+    // a repeated (key ID, signed-prekey ID, base-key) agreement to prevent replay.
     await storage.write(key: agreement, value: '1');
-    await storage.write(key: '$_kyberUsedPrefix$kyberPreKeyId', value: '1');
     return true;
   }
 

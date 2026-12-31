@@ -54,8 +54,9 @@ Deno.serve(async(req:Request)=>{
    if(!/^GOST-[A-Z2-9]{10}$/.test(publicId))return reply(401,{error:"Invalid credentials."});
    const ip=req.headers.get("x-forwarded-for")?.split(",")[0]?.trim()??"unknown";
    const attemptKey=await digest(action+":"+publicId+":"+ip);
-   const {data:attempt}=await admin.from("gost_login_attempts").select("failed_count,locked_until,window_started_at").eq("attempt_key",attemptKey).maybeSingle();
-   if(attempt?.locked_until && Date.parse(attempt.locked_until)>Date.now())return reply(429,{error:"Try again later."});
+   const {data:allowed,error:throttleError}=await admin.rpc("gost_check_login_attempt",{p_attempt_key:attemptKey,p_succeeded:false});
+   if(throttleError)throw new Error("Could not check login throttle.");
+   if(allowed!==true)return reply(429,{error:"Try again later."});
    const {data:account}=await admin.from("gost_accounts").select("id,pin_salt,pin_hash,recovery_key_hash").eq("public_id",publicId).maybeSingle();
    let ok=false;
    if(account){
@@ -74,13 +75,9 @@ Deno.serve(async(req:Request)=>{
      }
     }
    }
-   if(!ok){
-    const count=(attempt?.failed_count??0)+1;
-    const locked=count>=5?new Date(Date.now()+15*60*1000).toISOString():null;
-    await admin.from("gost_login_attempts").upsert({attempt_key:attemptKey,failed_count:count,window_started_at:attempt?.window_started_at??new Date().toISOString(),locked_until:locked});
-    return reply(401,{error:"Invalid credentials."});
-   }
-   await admin.from("gost_login_attempts").delete().eq("attempt_key",attemptKey);
+   if(!ok)return reply(401,{error:"Invalid credentials."});
+   const {error:clearThrottleError}=await admin.rpc("gost_check_login_attempt",{p_attempt_key:attemptKey,p_succeeded:true});
+   if(clearThrottleError)throw new Error("Could not clear login throttle.");
    if(!account)return reply(401,{error:"Invalid credentials."});
    const {data:userData,error:userError}=await admin.auth.admin.getUserById(account.id);
    if(userError||!userData.user?.email)return reply(401,{error:"Invalid credentials."});

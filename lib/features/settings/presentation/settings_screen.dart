@@ -4,7 +4,8 @@ import '../../../theme/gost_theme.dart';
 import '../../chat/data/local_chat_store.dart';
 
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key});
+  const SettingsScreen({super.key, this.onLocalLock});
+  final VoidCallback? onLocalLock;
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
@@ -68,8 +69,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const SizedBox(height: 20),
         OutlinedButton.icon(
           onPressed: () async {
-            await Supabase.instance.client.auth.signOut();
-            if (context.mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+            final lock = widget.onLocalLock;
+            if (lock != null) {
+              lock();
+            } else {
+              await Supabase.instance.client.auth.signOut();
+              if (context.mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+            }
           },
           icon: const Icon(Icons.logout),
           label: const Text('Logga ut'),

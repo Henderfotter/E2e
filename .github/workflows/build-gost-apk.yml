@@ -1,7 +1,7 @@
 name: Build Gost Android APK
 # APK builds do not run the test suite.
-# Build validation rerun after Dart compile fixes. The user requested one consolidated
-# validation pass after all three implementation parts are complete.
+# Build-only validation after recovery source corrections. Tests remain deferred
+# until all three implementation parts are complete.
 
 on:
   workflow_dispatch:

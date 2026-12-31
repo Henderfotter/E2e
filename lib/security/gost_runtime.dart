@@ -344,8 +344,27 @@ class SecureConversationStore {
     GostKeyValueStore? keyValueStore,
   }) : _storage = keyValueStore ?? FlutterGostKeyValueStore(storage: storage);
   final GostKeyValueStore _storage;
+  final Map<String, Future<void>> _appendTails = {};
 
   String _key(String contactId) => 'gost.conversation.secure.v1.${base64Url.encode(utf8.encode(contactId))}';
+
+  Future<T> _serializedAppend<T>(
+    String contactId,
+    Future<T> Function() action,
+  ) async {
+    final previous = _appendTails[contactId] ?? Future<void>.value();
+    final done = Completer<void>();
+    _appendTails[contactId] = done.future;
+    await previous;
+    try {
+      return await action();
+    } finally {
+      done.complete();
+      if (identical(_appendTails[contactId], done.future)) {
+        _appendTails.remove(contactId);
+      }
+    }
+  }
 
   Future<List<Map<String, dynamic>>> messages(String contactId) async {
     final raw = await _storage.read(key: _key(contactId));
@@ -360,10 +379,11 @@ class SecureConversationStore {
     return items.any((item) => item['id'] == messageId);
   }
 
-  Future<void> append(String contactId, Map<String, dynamic> message) async {
-    final items = await messages(contactId);
-    if (items.any((item) => item['id'] == message['id'])) return;
-    items.add(message);
-    await _storage.write(key: _key(contactId), value: jsonEncode(items));
-  }
+  Future<void> append(String contactId, Map<String, dynamic> message) =>
+      _serializedAppend(contactId, () async {
+        final items = await messages(contactId);
+        if (items.any((item) => item['id'] == message['id'])) return;
+        items.add(Map<String, dynamic>.from(message));
+        await _storage.write(key: _key(contactId), value: jsonEncode(items));
+      });
 }

@@ -1,9 +1,10 @@
-name: Check Gost Edge Function
+name: Check Gost Edge Functions
 on:
   workflow_dispatch:
   push:
     branches:
       - integration-signal-relay
+      - feature/random-id-pin-accounts
     paths:
       - "supabase/functions/**"
       - "supabase/migrations/**"
@@ -23,3 +24,5 @@ jobs:
           deno-version: v2.x
       - name: Type-check relay Edge Function
         run: deno check --config supabase/functions/gost-relay/deno.json supabase/functions/gost-relay/index.ts
+      - name: Type-check Gost accounts Edge Function
+        run: deno check --config supabase/functions/gost-accounts/deno.json supabase/functions/gost-accounts/index.ts

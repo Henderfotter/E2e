@@ -64,7 +64,14 @@ Deno.serve(async(req:Request)=>{
      if(validPin(pin))ok=(await pinHash(pin,account.pin_salt))===account.pin_hash;
     }else{
      const recovery=normalize(body?.recovery_key);
-     if(validRecovery(recovery))ok=(await digest(recovery))===account.recovery_key_hash;
+     const newPin=normalize(body?.new_pin);
+     if(validRecovery(recovery)&&validPin(newPin))ok=(await digest(recovery))===account.recovery_key_hash;
+     if(ok){
+      const newSalt=enc(randomBytes(16));
+      const newHash=await pinHash(newPin,newSalt);
+      const {error:updateError}=await admin.from("gost_accounts").update({pin_salt:newSalt,pin_hash:newHash,updated_at:new Date().toISOString()}).eq("id",account.id);
+      if(updateError)throw new Error("Could not reset PIN.");
+     }
     }
    }
    if(!ok){

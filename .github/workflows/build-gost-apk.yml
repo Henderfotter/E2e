@@ -10,6 +10,7 @@ on:
       - part-4-ciphertext-transport
       - part-5-relay-server
       - integration-signal-relay
+      - spqr-step-1-prototype
 
 concurrency:
   group: gost-apk-${{ github.ref }}

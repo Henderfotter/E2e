@@ -25,10 +25,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: "1.88.0"
-      - uses: Swatinem/rust-cache@v2
-      - name: Cargo check
+      - name: Resolve dependencies and compile
         working-directory: native/spqr-adapter
         run: cargo check
       - name: Unit tests
         working-directory: native/spqr-adapter
-        run: cargo test --locked
+        run: cargo test

@@ -334,6 +334,7 @@ class _DecoySettingsScreen extends StatelessWidget {
         ListTile(
           leading: const Icon(Icons.cleaning_services_outlined),
           title: const Text('Rensa lokal data'),
+          subtitle: const Text('Rensar lokal information på den här telefonen.'),
           onTap: () => showDialog<void>(
             context: context,
             builder: (_) => LocalDataResetDialog(

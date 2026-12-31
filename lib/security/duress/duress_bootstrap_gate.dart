@@ -11,6 +11,7 @@ import '../../features/auth/auth_gate.dart';
 import 'duress_vault_service.dart';
 import 'duress_profile_storage_context.dart';
 import 'local_data_reset_dialog.dart';
+import 'decoy_workspace.dart';
 
 bool _supabaseReady = false;
 
@@ -311,7 +312,7 @@ class _DuressBootstrapGateState extends State<DuressBootstrapGate> {
     if (_decoyOpen) {
       return Listener(
         onPointerDown: (_) => _resetIdleTimer(),
-        child: _DecoyWorkspace(
+        child: DecoyWorkspace(
           onLock: _lockToLocalGate,
           onEraseLocalData: _confirmLocalReset,
         ),
@@ -473,45 +474,3 @@ class _MessageScreen extends StatelessWidget {
   );
 }
 
-/// A deliberately separate, local-only workspace. It has no Supabase, Signal,
-/// relay, notification or analytics dependencies.
-class _DecoyWorkspace extends StatelessWidget {
-  const _DecoyWorkspace({
-    required this.onLock,
-    required this.onEraseLocalData,
-  });
-  final VoidCallback onLock;
-  final Future<void> Function(String pin) onEraseLocalData;
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Gost'),
-      actions: [IconButton(onPressed: onLock, icon: const Icon(Icons.lock_outline))],
-    ),
-    body: ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        const ListTile(
-          leading: CircleAvatar(child: Icon(Icons.person_outline)),
-          title: Text('Välkommen'),
-          subtitle: Text('Din lokala profil är redo.'),
-        ),
-        const Divider(),
-        const Text('Det här är en separat lokal arbetsyta. Inga konton eller meddelanden synkroniseras här.'),
-        const SizedBox(height: 24),
-        ListTile(
-          leading: const Icon(Icons.delete_sweep_outlined),
-          title: const Text('Radera lokala Gost-profiler'),
-          subtitle: const Text('Samma lokala återställningsåtgärd finns i alla profiler.'),
-          onTap: () => showDialog<void>(
-            context: context,
-            builder: (_) => LocalDataResetDialog(
-              onConfirm: onEraseLocalData,
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
-}

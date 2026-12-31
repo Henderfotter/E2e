@@ -5,8 +5,8 @@ import 'ciphertext_envelope.dart';
 /// Adapter for an untrusted mailbox. The API accepts ciphertext bytes only.
 /// POST /v1/messages; GET /v1/messages/inbox?recipient_id=<authenticated-user-id>.
 class CiphertextRelay {
-  CiphertextRelay({required Uri baseUri, required String accessToken, http.Client? client})
-      : _baseUri = baseUri.path.endsWith('/') ? baseUri : baseUri.replace(path: '${baseUri.path}/'), _accessToken = accessToken, _client = client ?? http.Client() {
+  CiphertextRelay({required Uri baseUri, required String accessToken, String? apiKey, http.Client? client})
+      : _baseUri = baseUri.path.endsWith('/') ? baseUri : baseUri.replace(path: '${baseUri.path}/'), _accessToken = accessToken, _apiKey = apiKey ?? '', _client = client ?? http.Client() {
     if (baseUri.scheme != 'https' && baseUri.host != 'localhost' && baseUri.host != '127.0.0.1') {
       throw ArgumentError('Ciphertext relay must use HTTPS.');
     }
@@ -15,9 +15,11 @@ class CiphertextRelay {
 
   final Uri _baseUri;
   final String _accessToken;
+  final String _apiKey;
   final http.Client _client;
   Map<String, String> get _headers => {
     'authorization': 'Bearer $_accessToken',
+    if (_apiKey.isNotEmpty) 'apikey': _apiKey,
     'content-type': 'application/json',
     'accept': 'application/json',
   };

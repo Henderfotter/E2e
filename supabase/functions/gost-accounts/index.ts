@@ -42,10 +42,23 @@ Deno.serve(async(req:Request)=>{
    const pin=normalize(body?.pin), recovery=normalize(body?.recovery_key);
    if(!validPin(pin)||!validRecovery(recovery))return reply(400,{error:"PIN must be 6–10 digits and recovery key must be 64 hex characters."});
    const {user,email}=await createAuthUser();
-   const publicId=makePublicId(), salt=enc(randomBytes(16));
+   const salt=enc(randomBytes(16));
    const [ph,rh]=await Promise.all([pinHash(pin,salt),digest(recovery)]);
-   const {error}=await admin.from("gost_accounts").insert({id:user.id,public_id:publicId,pin_salt:salt,pin_hash:ph,recovery_key_hash:rh});
-   if(error){await admin.auth.admin.deleteUser(user.id);throw new Error("Could not save account.");}
+   let publicId="";
+   let saved=false;
+   for(let attempt=0;attempt<5;attempt++){
+    publicId=makePublicId();
+    const {error}=await admin.from("gost_accounts").insert({id:user.id,public_id:publicId,pin_salt:salt,pin_hash:ph,recovery_key_hash:rh});
+    if(!error){saved=true;break;}
+    if(error.code!=="23505"){
+     await admin.auth.admin.deleteUser(user.id);
+     throw new Error("Could not save account.");
+    }
+   }
+   if(!saved){
+    await admin.auth.admin.deleteUser(user.id);
+    throw new Error("Could not allocate a unique Gost ID.");
+   }
    const tokenHash=await issueMagic(email);
    return reply(201,{public_id:publicId,token_hash:tokenHash,recovery_key:recovery});
   }

@@ -11,10 +11,11 @@ void main() {
   test('concurrent conversation appends do not overwrite each other', () async {
     final storage = _MemoryKeyValueStore();
     final conversations = SecureConversationStore(keyValueStore: storage);
+    final secondRuntimeStore = SecureConversationStore(keyValueStore: storage);
 
     await Future.wait([
       conversations.append('alice', {'id': 'one', 'text': 'first'}),
-      conversations.append('alice', {'id': 'two', 'text': 'second'}),
+      secondRuntimeStore.append('alice', {'id': 'two', 'text': 'second'}),
       conversations.append('alice', {'id': 'one', 'text': 'duplicate'}),
     ]);
 

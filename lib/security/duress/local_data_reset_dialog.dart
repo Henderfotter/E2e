@@ -34,8 +34,10 @@ class _LocalDataResetDialogState extends State<LocalDataResetDialog> {
     });
     try {
       await widget.onConfirm(_pin.text);
+      _pin.clear();
       if (mounted) Navigator.of(context).pop();
     } on LocalResetWrongPinException {
+      _pin.clear();
       if (mounted) setState(() => _error = 'Fel PIN för den öppna profilen.');
     } catch (_) {
       if (mounted) {

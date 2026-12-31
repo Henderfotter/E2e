@@ -38,6 +38,10 @@ class _SignedInBootstrapState extends State<_SignedInBootstrap> {
 
   Future<void> _activateRealProfile() async {
     await GostRuntime.instance.initialize();
+    if (!mounted) {
+      GostRuntime.instance.deactivate();
+      return;
+    }
     await GostRuntime.instance.activate(widget.userId);
   }
 

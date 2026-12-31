@@ -44,4 +44,10 @@ class DuressProfileStorageContext {
     _storage?.dispose();
     _storage = null;
   }
+
+  Future<void> clearAndWait() async {
+    final current = _storage;
+    _storage = null;
+    await current?.close();
+  }
 }

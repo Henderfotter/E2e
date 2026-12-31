@@ -1,5 +1,6 @@
 name: Build Gost Android APK
-# Duress foundation branch runs the same analyze, test and release-build gate.
+# APK builds do not run the test suite. The user requested one consolidated
+# validation pass after all three implementation parts are complete.
 
 on:
   workflow_dispatch:
@@ -22,11 +23,12 @@ concurrency:
   cancel-in-progress: true
 permissions:
   contents: read
+  attestations: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -50,17 +52,19 @@ jobs:
       - name: Set Android minimum SDK 24
         run: sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/' android/app/build.gradle.kts
 
+      - name: Disable Android app backup
+        run: sed -i 's/<application /<application android:allowBackup="false" /' android/app/src/main/AndroidManifest.xml
+
       - name: Add Android internet permission
         run: sed -i '/<application/i\\    <uses-permission android:name="android.permission.INTERNET" />' android/app/src/main/AndroidManifest.xml
 
+      - name: Prepare pinned duress-vault native package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tool/prepare_duress_dependency.sh
+
       - name: Get dependencies
         run: flutter pub get
-
-      - name: Analyze
-        run: flutter analyze --no-fatal-infos
-
-      - name: Run tests
-        run: flutter test
 
       - name: Build release APK
         run: flutter build apk --release
@@ -68,7 +72,7 @@ jobs:
       - name: Upload Gost APK
         uses: actions/upload-artifact@v7
         with:
-          name: gost-signal-relay-integration
+          name: gost-duress-integration
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14

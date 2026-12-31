@@ -63,7 +63,7 @@ class ProfileScopedSecureStorage implements GostKeyValueStore {
 
   static const _aad = 'gost/profile-store/v1';
   static const _version = 1;
-  static const _containerKey = 'gost.profile.data.v1';
+  static const storageContainerKey = 'gost.profile.data.v1';
 
   final Uint8List _key;
   final String blobName;
@@ -75,9 +75,9 @@ class ProfileScopedSecureStorage implements GostKeyValueStore {
   bool _disposed = false;
 
   Future<T> _locked<T>(Future<T> Function() work) {
-    final previous = _globalTails[_containerKey] ?? Future<void>.value();
+    final previous = _globalTails[storageContainerKey] ?? Future<void>.value();
     final done = Completer<void>();
-    _globalTails[_containerKey] = done.future;
+    _globalTails[storageContainerKey] = done.future;
     _tail = done.future;
     return () async {
       await previous;
@@ -86,15 +86,15 @@ class ProfileScopedSecureStorage implements GostKeyValueStore {
         return await work();
       } finally {
         done.complete();
-        if (identical(_globalTails[_containerKey], done.future)) {
-          _globalTails.remove(_containerKey);
+        if (identical(_globalTails[storageContainerKey], done.future)) {
+          _globalTails.remove(storageContainerKey);
         }
       }
     }();
   }
 
   Future<Map<String, String>> _loadUnlocked() async {
-    final containerRaw = await _storage.read(key: _containerKey);
+    final containerRaw = await _storage.read(key: storageContainerKey);
     if (containerRaw == null) return <String, String>{};
     final container = jsonDecode(containerRaw);
     if (container is! Map) {
@@ -148,16 +148,16 @@ class ProfileScopedSecureStorage implements GostKeyValueStore {
         'c': base64Encode(box.cipherText),
         'm': base64Encode(box.mac.bytes),
       });
-      final containerRaw = await _storage.read(key: _containerKey);
+      final containerRaw = await _storage.read(key: storageContainerKey);
       final container = containerRaw == null
           ? <String, dynamic>{}
           : Map<String, dynamic>.from(jsonDecode(containerRaw) as Map);
       container[blobName] = envelope;
       final encodedContainer = jsonEncode(container);
-      await _storage.write(key: _containerKey, value: encodedContainer);
+      await _storage.write(key: storageContainerKey, value: encodedContainer);
       // Read-after-write catches a backend that did not persist the latest
       // complete envelope before the operation reports success.
-      final persisted = await _storage.read(key: _containerKey);
+      final persisted = await _storage.read(key: storageContainerKey);
       if (persisted != encodedContainer) {
         throw StateError('Profile storage did not persist the new envelope.');
       }
@@ -184,17 +184,17 @@ class ProfileScopedSecureStorage implements GostKeyValueStore {
         final values = await _loadUnlocked();
         values.remove(key);
         if (values.isEmpty) {
-          final containerRaw = await _storage.read(key: _containerKey);
+          final containerRaw = await _storage.read(key: storageContainerKey);
           if (containerRaw != null) {
             final container = Map<String, dynamic>.from(
               jsonDecode(containerRaw) as Map,
             );
             container.remove(blobName);
             if (container.isEmpty) {
-              await _storage.delete(key: _containerKey);
+              await _storage.delete(key: storageContainerKey);
             } else {
               await _storage.write(
-                key: _containerKey,
+                key: storageContainerKey,
                 value: jsonEncode(container),
               );
             }

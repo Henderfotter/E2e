@@ -81,6 +81,7 @@ class DuressVaultService {
         throw StateError('The local vault could not be deleted.');
       }
     }
+    _SetupFiles(path).discardDraft();
 
     const secure = FlutterSecureStorage();
     final secureValues = await secure.readAll();

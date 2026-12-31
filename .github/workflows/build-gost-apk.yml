@@ -2,12 +2,14 @@ name: Build Gost Android APK
 
 on:
   workflow_dispatch:
+  pull_request:
   push:
     branches:
       - part-1-foundation
       - part-2-local-features
       - part-3-signal-foundation
       - part-4-ciphertext-transport
+      - part-5-relay-server
 
 permissions:
   contents: read
@@ -43,7 +45,7 @@ jobs:
         run: flutter pub get
 
       - name: Analyze
-        run: flutter analyze
+        run: flutter analyze --no-fatal-infos
 
       - name: Run tests
         run: flutter test

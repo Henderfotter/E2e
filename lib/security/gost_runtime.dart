@@ -144,12 +144,12 @@ class GostRuntime {
     final remote = ProtocolAddress(name: peerId, deviceId: 1);
     final existing = await stores.getIdentity(remote);
     final directory = _directory(session.accessToken);
+    PreKeyBundle? bundle;
+    PublicKey? identity;
     try {
-      final bundle = await directory.fetchBundle(peerId, claimPreKey: claimPreKey);
-      final identity = PublicKey.deserialize(bytes: bundle.identityKey());
+      bundle = await directory.fetchBundle(peerId, claimPreKey: claimPreKey);
+      identity = PublicKey.deserialize(bytes: bundle.identityKey());
       if (existing != null && base64Encode(existing.serialize()) != base64Encode(identity.serialize())) {
-        bundle.dispose();
-        identity.dispose();
         throw StateError('Kontaktens Signal-identitet har ändrats. Skicka inte meddelanden förrän nyckeln har verifierats och återställts säkert.');
       }
       final fingerprint = Fingerprint(
@@ -160,16 +160,25 @@ class GostRuntime {
         remoteIdentifier: utf8.encode(peerId),
         remotePublicKey: bundle.identityKey(),
       );
-      final proposal = PeerVerificationProposal(
-        peerId: peerId,
-        bundle: bundle,
-        safetyNumber: fingerprint.displayString(),
-      );
-      fingerprint.dispose();
-      identity.dispose();
-      _proposals[peerId] = proposal;
-      return proposal;
+      try {
+        final proposal = PeerVerificationProposal(
+          peerId: peerId,
+          bundle: bundle,
+          safetyNumber: fingerprint.displayString(),
+        );
+        final previousProposal = _proposals.remove(peerId);
+        previousProposal?.dispose();
+        _proposals[peerId] = proposal;
+        return proposal;
+      } finally {
+        fingerprint.dispose();
+      }
+    } catch (_) {
+      bundle?.dispose();
+      rethrow;
     } finally {
+      identity?.dispose();
+      existing?.dispose();
       directory.close();
     }
   }
@@ -219,19 +228,23 @@ class GostRuntime {
         throw PeerVerificationRequired(proposal);
       }
       final directory = _directory(session.accessToken);
+      PreKeyBundle? bundle;
       try {
-        final bundle = await directory.fetchBundle(recipientUserId);
+        bundle = await directory.fetchBundle(recipientUserId);
         final current = PublicKey.deserialize(bytes: bundle.identityKey());
-        final matches = base64Encode(identity.serialize()) == base64Encode(current.serialize());
-        current.dispose();
-        identity.dispose();
+        late final bool matches;
+        try {
+          matches = base64Encode(identity.serialize()) == base64Encode(current.serialize());
+        } finally {
+          current.dispose();
+        }
         if (!matches) {
-          bundle.dispose();
           throw StateError('Kontaktens Signal-identitet har ändrats. Ny verifiering krävs.');
         }
         await messaging.establishSession(remote, bundle);
-        bundle.dispose();
       } finally {
+        bundle?.dispose();
+        identity.dispose();
         directory.close();
       }
     }
@@ -280,7 +293,14 @@ class GostRuntime {
           continue;
         }
         final remote = ProtocolAddress(name: envelope.senderId, deviceId: 1);
-        if (!await stores.containsSession(remote) && await stores.getIdentity(remote) == null) {
+        final hasSession = await stores.containsSession(remote);
+        var hasIdentity = false;
+        if (!hasSession) {
+          final knownIdentity = await stores.getIdentity(remote);
+          hasIdentity = knownIdentity != null;
+          knownIdentity?.dispose();
+        }
+        if (!hasSession && !hasIdentity) {
           final existingProposal = _proposals[envelope.senderId];
           if (existingProposal != null) {
             if (pendingIds.add(envelope.senderId)) pending.add(existingProposal);

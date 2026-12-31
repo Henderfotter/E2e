@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../theme/gost_theme.dart';
+import '../../../security/gost_runtime.dart';
 import '../data/local_chat_store.dart';
 import 'conversation_screen.dart';
 import '../../settings/presentation/settings_screen.dart';
@@ -24,9 +25,32 @@ class _ChatListScreenState extends State<ChatListScreen> {
   final _search = TextEditingController();
   List<Map<String, dynamic>> _contacts = [];
   bool _loading = true;
+  bool _directoryReady = false;
+  bool _retryingDirectory = false;
 
   @override
-  void initState() { super.initState(); _load(); }
+  void initState() {
+    super.initState();
+    _directoryReady = GostRuntime.instance.isDirectoryReady;
+    _load();
+  }
+
+  Future<void> _retryDirectory() async {
+    if (_retryingDirectory) return;
+    setState(() => _retryingDirectory = true);
+    try {
+      await GostRuntime.instance.ensureDirectoryReady();
+      if (mounted) setState(() => _directoryReady = true);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gost kunde inte ansluta till nyckelrelät: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _retryingDirectory = false);
+    }
+  }
   @override
   void dispose() { _search.dispose(); super.dispose(); }
 
@@ -114,9 +138,21 @@ class _ChatListScreenState extends State<ChatListScreen> {
           Text('PRIVATA SAMTAL', style: Theme.of(context).textTheme.labelSmall?.copyWith(
             color: GostTheme.accent, letterSpacing: 1.6, fontWeight: FontWeight.bold)),
           const Spacer(),
-          const Icon(Icons.circle, color: GostTheme.accent, size: 7),
+          Icon(Icons.circle, color: _directoryReady ? GostTheme.accent : Colors.orangeAccent, size: 7),
           const SizedBox(width: 6),
-          const Text('Ansluten', style: TextStyle(color: GostTheme.muted, fontSize: 12)),
+          Text(_directoryReady ? 'Ansluten' : 'Lokalt läge · relä ej anslutet',
+            style: const TextStyle(color: GostTheme.muted, fontSize: 12)),
+          if (!_directoryReady) ...[
+            const SizedBox(width: 4),
+            IconButton(
+              tooltip: 'Försök ansluta till relät',
+              visualDensity: VisualDensity.compact,
+              onPressed: _retryingDirectory ? null : _retryDirectory,
+              icon: _retryingDirectory
+                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.refresh, size: 17),
+            ),
+          ],
         ])),
         Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: InkWell(
           onTap: () => Clipboard.setData(ClipboardData(text: widget.userId)),

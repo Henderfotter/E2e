@@ -42,6 +42,9 @@ jobs:
       - name: Set Android minimum SDK 24
         run: sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/' android/app/build.gradle.kts
 
+      - name: Add Android internet permission
+        run: sed -i '/<application/i\\    <uses-permission android:name="android.permission.INTERNET" />' android/app/src/main/AndroidManifest.xml
+
       - name: Get dependencies
         run: flutter pub get
 
@@ -52,7 +55,15 @@ jobs:
         run: flutter test
 
       - name: Build release APK
-        run: flutter build apk --release
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          GOST_RELAY_URL: ${{ secrets.GOST_RELAY_URL }}
+        run: |
+          flutter build apk --release \\
+            --dart-define=SUPABASE_URL="$SUPABASE_URL" \\
+            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" \\
+            --dart-define=GOST_RELAY_URL="$GOST_RELAY_URL"
 
       - name: Upload Gost APK
         uses: actions/upload-artifact@v7

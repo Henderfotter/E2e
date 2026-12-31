@@ -65,7 +65,7 @@ class GostRuntime {
     return '${hex.substring(0,8)}-${hex.substring(8,12)}-${hex.substring(12,16)}-${hex.substring(16,20)}-${hex.substring(20)}';
   }
 
-  Future<PeerVerificationProposal> preparePeer(String peerId) async {
+  Future<PeerVerificationProposal> preparePeer(String peerId, {bool claimPreKey = true}) async {
     final userId = _userId;
     final session = Supabase.instance.client.auth.currentSession;
     if (userId == null || session == null) throw StateError('Du är inte inloggad.');
@@ -73,7 +73,7 @@ class GostRuntime {
     final existing = await stores.getIdentity(remote);
     final directory = _directory(session.accessToken);
     try {
-      final bundle = await directory.fetchBundle(peerId);
+      final bundle = await directory.fetchBundle(peerId, claimPreKey: claimPreKey);
       final identity = PublicKey.deserialize(bytes: bundle.identityKey());
       if (existing != null && base64Encode(existing.serialize()) != base64Encode(identity.serialize())) {
         bundle.dispose();
@@ -207,7 +207,7 @@ class GostRuntime {
             pending.add(existingProposal);
           } else {
             try {
-              pending.add(await preparePeer(envelope.senderId));
+              pending.add(await preparePeer(envelope.senderId, claimPreKey: false));
             } catch (_) {
               // No identity is trusted or plaintext shown if lookup fails.
             }

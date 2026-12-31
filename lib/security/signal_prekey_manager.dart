@@ -55,11 +55,33 @@ class SignalPreKeyManager {
         }
         final signedRecord = await _storage.read(key: _signedPreKeyStorageKey);
         final kyberRecord = await _storage.read(key: _kyberPreKeyStorageKey);
+        final signedMeta = decoded['signedPreKey'];
+        final kyberMeta = decoded['kyberPreKey'];
+        if (decoded['registrationId'] != identityVault.registrationId ||
+            decoded['identityKey'] != base64Encode(identityVault.exportPublicIdentity()) ||
+            signedMeta is! Map ||
+            kyberMeta is! Map ||
+            signedMeta['id'] is! int ||
+            kyberMeta['id'] is! int) {
+          throw StateError('Saved Signal pre-key manifest does not match the identity.');
+        }
         final complete = signedRecord != null && kyberRecord != null;
         // One-time pre-keys are deleted by libsignal after successful
         // consumption. Their absence is expected and must not trigger
         // regeneration or reuse of already-published IDs.
         if (complete) {
+          final allowedIds = (decoded['oneTimePreKeys'] as List)
+              .whereType<Map>()
+              .map((item) => item['id'])
+              .whereType<int>()
+              .toSet();
+          final existingKeys = await _storage.readAll();
+          for (final key in existingKeys.keys.where((key) => key.startsWith(_oneTimePreKeyPrefix))) {
+            final id = int.tryParse(key.substring(_oneTimePreKeyPrefix.length));
+            if (id == null || !allowedIds.contains(id)) {
+              await _storage.delete(key: key);
+            }
+          }
           _publicBundle = decoded;
           return;
         }
@@ -147,6 +169,117 @@ class SignalPreKeyManager {
       },
     };
     await _storage.write(key: _manifestKey, value: jsonEncode(bundle));
+    _publicBundle = bundle;
+  }
+
+  /// Reissue one-time, signed and Kyber pre-keys after restoring a backup.
+  /// IDs advance beyond every ID in the snapshot so a previously published
+  /// pre-key can never be reused on the replacement device.
+  Future<void> rotateAfterRestore({
+    required SignalIdentityVault identityVault,
+  }) async {
+    final raw = await _storage.read(key: _manifestKey);
+    if (raw == null) throw StateError('No restored pre-key manifest exists.');
+    final old = jsonDecode(raw);
+    if (old is! Map ||
+        old['oneTimePreKeys'] is! List ||
+        old['signedPreKey'] is! Map ||
+        old['kyberPreKey'] is! Map) {
+      throw StateError('Restored pre-key manifest is invalid.');
+    }
+    final oldIds = (old['oneTimePreKeys'] as List)
+        .whereType<Map>()
+        .map((item) => item['id'])
+        .whereType<int>()
+        .toList();
+    if (oldIds.length != poolSize) {
+      throw StateError('Restored one-time pre-key pool is incomplete.');
+    }
+    final maxOneTimeId = oldIds.reduce((a, b) => a > b ? a : b);
+    final oldSignedId = old['signedPreKey']['id'];
+    final oldKyberId = old['kyberPreKey']['id'];
+    if (oldSignedId is! int ||
+        oldKyberId is! int ||
+        maxOneTimeId >= 0x7fffffff - poolSize ||
+        oldSignedId >= 0x7ffffffe ||
+        oldKyberId >= 0x7ffffffe) {
+      throw StateError('Restored pre-key ID space is exhausted or invalid.');
+    }
+
+    final oneTimePublicKeys = <Map<String, dynamic>>[];
+    final nextIds = nextPreKeyIds(startId: maxOneTimeId + 1, count: poolSize);
+    for (final id in nextIds) {
+      final privateKey = PrivateKey.generate();
+      final publicKey = privateKey.getPublicKey();
+      final record = PreKeyRecord(id: id, publicKey: publicKey, privateKey: privateKey);
+      await _storage.write(
+        key: '$_oneTimePreKeyPrefix$id',
+        value: base64Encode(record.serialize()),
+      );
+      oneTimePublicKeys.add({
+        'id': id,
+        'publicKey': base64Encode(publicKey.serialize()),
+      });
+    }
+
+    final signedId = oldSignedId + 1;
+    final signedPrivateKey = PrivateKey.generate();
+    final signedPublicKey = signedPrivateKey.getPublicKey();
+    final signedSignature = identityVault.sign(signedPublicKey.serialize());
+    final signedRecord = SignedPreKeyRecord(
+      id: signedId,
+      timestamp: BigInt.from(DateTime.now().millisecondsSinceEpoch),
+      publicKey: signedPublicKey,
+      privateKey: signedPrivateKey,
+      signature: signedSignature.toList(),
+    );
+    await _storage.write(
+      key: _signedPreKeyStorageKey,
+      value: base64Encode(signedRecord.serialize()),
+    );
+
+    final kyberId = oldKyberId + 1;
+    final kyberKeyPair = KyberKeyPair.generate();
+    final kyberPublicKey = kyberKeyPair.getPublicKey();
+    final kyberSignature = identityVault.sign(kyberPublicKey.serialize());
+    final kyberRecord = KyberPreKeyRecord.create(
+      id: kyberId,
+      timestamp: BigInt.from(DateTime.now().millisecondsSinceEpoch),
+      keyPair: kyberKeyPair,
+      signature: kyberSignature.toList(),
+    );
+    await _storage.write(
+      key: _kyberPreKeyStorageKey,
+      value: base64Encode(kyberRecord.serialize()),
+    );
+
+    final bundle = <String, dynamic>{
+      'version': 1,
+      'registrationId': identityVault.registrationId,
+      'identityKey': base64Encode(identityVault.exportPublicIdentity()),
+      'oneTimePreKeys': oneTimePublicKeys,
+      'signedPreKey': {
+        'id': signedId,
+        'publicKey': base64Encode(signedPublicKey.serialize()),
+        'signature': base64Encode(signedSignature),
+        'timestamp': signedRecord.timestamp.toString(),
+      },
+      'kyberPreKey': {
+        'id': kyberId,
+        'publicKey': base64Encode(kyberPublicKey.serialize()),
+        'signature': base64Encode(kyberSignature),
+        'timestamp': kyberRecord.timestamp.toString(),
+      },
+    };
+
+    // Commit the new public manifest only after every new private record exists.
+    await _storage.write(key: _manifestKey, value: jsonEncode(bundle));
+    final keep = nextIds.toSet();
+    final all = await _storage.readAll();
+    for (final key in all.keys.where((key) => key.startsWith(_oneTimePreKeyPrefix))) {
+      final id = int.tryParse(key.substring(_oneTimePreKeyPrefix.length));
+      if (id == null || !keep.contains(id)) await _storage.delete(key: key);
+    }
     _publicBundle = bundle;
   }
 

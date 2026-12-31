@@ -90,18 +90,21 @@ class _DuressBootstrapGateState extends State<DuressBootstrapGate> {
   }
 
   Future<void> _startOnlineAuth() async {
+    final generation = ++_generation;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
       await ensureGostSupabase();
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       setState(() => _onlineAuth = true);
     } catch (_) {
-      if (mounted) setState(() => _error = 'Kontotjänsten kunde inte startas.');
+      if (mounted && generation == _generation) {
+        setState(() => _error = 'Kontotjänsten kunde inte startas.');
+      }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && generation == _generation) setState(() => _busy = false);
     }
   }
 

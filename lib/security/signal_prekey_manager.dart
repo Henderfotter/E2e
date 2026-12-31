@@ -78,9 +78,10 @@ class SignalPreKeyManager {
     final oneTimePublicKeys = <Map<String, dynamic>>[];
     for (final id in nextPreKeyIds(startId: 1, count: poolSize)) {
       final privateKey = PrivateKey.generate();
+      final publicKey = privateKey.getPublicKey();
       final record = PreKeyRecord(
         id: id,
-        publicKey: privateKey.getPublicKey(),
+        publicKey: publicKey,
         privateKey: privateKey,
       );
       await _storage.write(
@@ -89,7 +90,7 @@ class SignalPreKeyManager {
       );
       oneTimePublicKeys.add({
         'id': id,
-        'publicKey': base64Encode(record.publicKey.serialize()),
+        'publicKey': base64Encode(publicKey.serialize()),
       });
     }
 

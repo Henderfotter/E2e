@@ -11,6 +11,9 @@ on:
       - part-5-relay-server
       - integration-signal-relay
 
+concurrency:
+  group: gost-apk-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 

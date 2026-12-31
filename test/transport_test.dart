@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gost/features/transport/ciphertext_envelope.dart';
 import 'package:gost/features/transport/ciphertext_relay.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 void main() {
   test('ciphertext envelope round-trips bytes without text conversion', () {
@@ -33,5 +34,24 @@ void main() {
       throwsArgumentError,
     );
     client.close();
+  });
+
+  test('relay inbox accepts the server messages response object', () async {
+    final client = MockClient((request) async => http.Response(
+      '{"messages":[{"id":"m-2","sender_id":"alice","recipient_id":"bob","ciphertext":"AQID","created_at":"2026-12-31T12:00:00Z"}]}',
+      200,
+      headers: {'content-type': 'application/json'},
+    ));
+    final relay = CiphertextRelay(
+      baseUri: Uri.parse('https://relay.example'),
+      accessToken: 'test-token',
+      client: client,
+    );
+
+    final messages = await relay.fetchInbox('bob');
+    expect(messages, hasLength(1));
+    expect(messages.single.id, 'm-2');
+    expect(messages.single.ciphertext, orderedEquals([1, 2, 3]));
+    relay.close();
   });
 }

@@ -1,6 +1,6 @@
-# Gost relay server (Part 5)
+# Gost relay server
 
-This service stores and forwards **opaque ciphertext only**. It does not create Signal sessions, encrypt messages, or prove that a payload was encrypted. The mobile client must encrypt locally with a verified Signal session before calling this API.
+The relay is an untrusted mailbox and public Signal pre-key directory. It stores opaque ciphertext and public pre-key material only. It never receives plaintext or private/session keys.
 
 ## Requirements
 
@@ -8,31 +8,42 @@ This service stores and forwards **opaque ciphertext only**. It does not create 
 - PostgreSQL 14+
 - Supabase Auth project (JWT verification through its JWKS endpoint)
 
-## Configure
+## Environment
 
-Set these environment variables in the deployment platform:
+- DATABASE_URL: PostgreSQL connection string.
+- SUPABASE_JWT_ISSUER: exact issuer, normally https://<project-ref>.supabase.co/auth/v1.
+- SUPABASE_JWKS_URL: https://<project-ref>.supabase.co/auth/v1/.well-known/jwks.json.
+- PORT: optional, defaults to 8080.
+- PGSSLMODE=disable: local development only; production requires verified TLS.
 
-- `DATABASE_URL`: PostgreSQL connection string.
-- `SUPABASE_JWT_ISSUER`: exact JWT issuer, usually `https://<project-ref>.supabase.co/auth/v1`.
-- `SUPABASE_JWKS_URL`: `https://<project-ref>.supabase.co/auth/v1/.well-known/jwks.json`.
-- `PORT`: optional, defaults to 8080.
-- `PGSSLMODE=disable`: local development only; production uses TLS verification.
+## Database setup
 
-Apply `migrations/001_messages.sql` before starting. Then run `npm ci`, `npm test`, `npm start`.
+Apply both migrations in order:
+
+1. migrations/001_messages.sql
+2. migrations/002_signal_device_directory.sql
+
+Then run npm install, npm test and npm start.
 
 ## API
 
-All endpoints except `GET /health` require a Supabase access token.
+All endpoints except GET /health require a valid Supabase access token.
 
-- `POST /v1/messages`: body `{id, recipient_id, ciphertext, created_at}`. The server derives `sender_id` from the verified JWT subject; it ignores any client-supplied sender.
-- `GET /v1/messages/inbox?recipient_id=<your-auth-user-id>&limit=50`: only the authenticated user's inbox is accessible. Limit is 1–100.
+- PUT /v1/devices/me/bundle: publish the authenticated user's public identity, signed pre-key, Kyber pre-key and one-time public pre-keys.
+- GET /v1/devices/:userId/bundle: fetch another user's public bundle and atomically claim one unused one-time pre-key.
+- GET /v1/devices/:userId/bundle?claim_prekey=false: fetch identity/pre-key data without consuming a one-time pre-key, used for safety-number verification.
+- POST /v1/messages: enqueue opaque ciphertext. Sender identity is taken from the verified JWT, never from the request body.
+- GET /v1/messages/inbox?recipient_id=<your-auth-user-id>&limit=50: fetch the authenticated user's inbox.
+- DELETE /v1/messages/:id: acknowledge and remove a delivered message, only if the caller is its recipient.
+- GET /health: database health check.
 
-Messages expire after 30 days. Inbox reads are non-destructive in this iteration; an authenticated acknowledgement/deletion endpoint and delivery cursor are future work.
+Messages expire after 30 days. Inbox fetch is non-destructive; clients acknowledge only after successful decryption and secure local persistence.
 
 ## Security boundaries
 
-- TLS is required in production; deploy behind a trusted HTTPS endpoint.
-- Never send plaintext, private keys, session records, access tokens in logs, or Signal prekey private material to this service.
-- JWT verification uses the project's published JWKS and validates the configured issuer.
+- Use HTTPS in production.
+- Never send plaintext, private keys, session records, access tokens in logs, or Signal pre-key private material to this service.
+- JWT verification uses Supabase's published JWKS and validates the configured issuer.
 - Database access is through this service only; do not expose database credentials to the app.
-- This is a minimal relay, not a production-hardened service: add rate limiting, abuse controls, monitoring, backups, key-directory/prekey publication, idempotent retries, and independent security review before real-world use.
+- Current client protocol supports one device per account (device ID 1); multi-device fanout is not implemented.
+- This is not a production-hardened service. Add rate limiting, abuse controls, monitoring, backups, key rotation/replenishment, and independent security review before real-world use.

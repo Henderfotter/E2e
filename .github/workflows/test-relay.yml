@@ -4,9 +4,13 @@ on:
   push:
     branches:
       - part-5-relay-server
+      - integration-signal-relay
     paths:
       - "server/**"
       - ".github/workflows/test-relay.yml"
+concurrency:
+  group: gost-relay-tests-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:

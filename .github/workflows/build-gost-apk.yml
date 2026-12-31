@@ -2,7 +2,6 @@ name: Build Gost Android APK
 
 on:
   workflow_dispatch:
-  pull_request:
   push:
     branches:
       - part-1-foundation
@@ -10,7 +9,11 @@ on:
       - part-3-signal-foundation
       - part-4-ciphertext-transport
       - part-5-relay-server
+      - integration-signal-relay
 
+concurrency:
+  group: gost-apk-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 
@@ -41,6 +44,9 @@ jobs:
       - name: Set Android minimum SDK 24
         run: sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/' android/app/build.gradle.kts
 
+      - name: Add Android internet permission
+        run: sed -i '/<application/i\    <uses-permission android:name="android.permission.INTERNET" />' android/app/src/main/AndroidManifest.xml
+
       - name: Get dependencies
         run: flutter pub get
 
@@ -56,7 +62,7 @@ jobs:
       - name: Upload Gost APK
         uses: actions/upload-artifact@v7
         with:
-          name: gost-part-4-ciphertext-transport
+          name: gost-signal-relay-integration
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14

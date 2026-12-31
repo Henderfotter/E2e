@@ -1,16 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:gost/app.dart';
 
 void main() {
-  setUp(() {
-    SharedPreferences.setMockInitialValues({});
-  });
-
-  testWidgets('Gost starts and shows the chat home screen', (tester) async {
-    await tester.pumpWidget(const GostApp());
+  testWidgets('Gost explains setup when deployment configuration is absent', (tester) async {
+    await tester.pumpWidget(const GostApp(isConfigured: false));
     await tester.pumpAndSettle();
     expect(find.text('Gost'), findsOneWidget);
-    expect(find.text('PRIVATA SAMTAL'), findsOneWidget);
+    expect(find.textContaining('SUPABASE_URL'), findsOneWidget);
+    expect(find.textContaining('SUPABASE_PUBLISHABLE_KEY'), findsOneWidget);
+    expect(find.textContaining('GOST_RELAY_URL'), findsOneWidget);
   });
 }

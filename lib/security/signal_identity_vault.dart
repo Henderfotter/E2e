@@ -5,8 +5,8 @@ import 'dart:typed_data';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:libsignal/libsignal.dart';
 
-/// Stores the Signal identity key pair in Android Keystore-backed secure storage.
-/// Session/pre-key stores are deliberately not wired until durable atomic stores exist.
+/// Stores the Signal identity key pair in platform secure storage.
+/// Session/pre-key stores are not wired until durable ratchet stores exist.
 class SignalIdentityVault {
   SignalIdentityVault({FlutterSecureStorage? storage})
       : _storage = storage ?? const FlutterSecureStorage();
@@ -19,6 +19,14 @@ class SignalIdentityVault {
   int? _registrationId;
 
   bool get isReady => _identity != null && _registrationId != null;
+
+  IdentityKeyPair get identityKeyPair {
+    final identity = _identity;
+    if (identity == null) {
+      throw StateError('Signal identity has not been initialized.');
+    }
+    return identity;
+  }
   int get registrationId {
     final value = _registrationId;
     if (value == null) throw StateError('Signal identity has not been initialized.');
@@ -29,6 +37,13 @@ class SignalIdentityVault {
     final identity = _identity;
     if (identity == null) throw StateError('Signal identity has not been initialized.');
     return Uint8List.fromList(identity.publicKey);
+  }
+
+  /// Signs public pre-key material with this device's long-term Signal identity.
+  Uint8List sign(Uint8List message) {
+    final identity = _identity;
+    if (identity == null) throw StateError('Signal identity has not been initialized.');
+    return identity.sign(message: message.toList());
   }
 
   Future<void> initialize() async {
@@ -43,9 +58,13 @@ class SignalIdentityVault {
         _registrationId = int.parse(savedRegistration);
         return;
       } catch (_) {
-        // Do not silently replace a damaged identity: that would change the user's identity.
         throw StateError('The saved Signal identity is unreadable. Recovery is required.');
       }
+    }
+
+    // A half-written identity is not silently replaced.
+    if (encoded != null || savedRegistration != null) {
+      throw StateError('The saved Signal identity is incomplete. Recovery is required.');
     }
 
     final identity = IdentityKeyPair.generate();
@@ -56,8 +75,6 @@ class SignalIdentityVault {
     _registrationId = registration;
   }
 
-  /// Public key bytes may be shared in a future authenticated key directory.
-  /// Never export or log the private key or serialized identity pair.
   Uint8List exportPublicIdentity() => publicIdentityKey;
 
   void dispose() {

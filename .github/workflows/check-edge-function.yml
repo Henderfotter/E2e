@@ -29,4 +29,5 @@ jobs:
         run: deno check --config supabase/functions/gost-accounts/deno.json supabase/functions/gost-accounts/index.ts
 
       - name: Type-check Gost recovery Edge Function
+        if: hashFiles('supabase/functions/gost-recovery/index.ts') != ''
         run: deno check --config supabase/functions/gost-recovery/deno.json supabase/functions/gost-recovery/index.ts

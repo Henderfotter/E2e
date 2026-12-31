@@ -84,8 +84,8 @@ jobs:
           disable-linux-hw-accel: false
           script: |
             set -euo pipefail
-            APK="build/app/outputs/flutter-apk/app-debug.apk"
-            adb install -r "$APK"
+            test -s build/app/outputs/flutter-apk/app-debug.apk
+            adb install -r build/app/outputs/flutter-apk/app-debug.apk
             adb shell monkey -p com.example.gost 1
             for attempt in $(seq 1 30); do
               if adb shell pidof com.example.gost >/dev/null 2>&1; then

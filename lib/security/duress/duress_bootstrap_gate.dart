@@ -397,7 +397,7 @@ class _LocalPinScreen extends StatelessWidget {
                 TextField(
                   controller: controller,
                   obscureText: true,
-                  keyboardType: const TextInputType.numberWithOptions(password: true),
+                  keyboardType: const TextInputType.number,
                   enableSuggestions: false,
                   autocorrect: false,
                   enableIMEPersonalizedLearning: false,

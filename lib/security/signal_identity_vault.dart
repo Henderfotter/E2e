@@ -6,7 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:libsignal/libsignal.dart';
 
 /// Stores the Signal identity key pair in platform secure storage.
-/// Session/pre-key stores are not wired until durable ratchet stores exist.
+/// Ratchet sessions are stored separately in the SQLCipher session database.
 class SignalIdentityVault {
   SignalIdentityVault({FlutterSecureStorage? storage})
       : _storage = storage ?? const FlutterSecureStorage();

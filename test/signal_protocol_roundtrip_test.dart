@@ -102,11 +102,26 @@ void main() {
     final reply = await bobCipher.encrypt(
       aliceAddress, Uint8List.fromList(utf8.encode('Hej från Bob')),
     );
+
+    // libsignal 9.1.1 embeds Signal's SPQR ratchet in the normal
+    // SessionCipher path. The PQ ratchet header must accompany a regular
+    // Signal message; the relay envelope does not implement crypto itself.
+    expect(reply.type, CiphertextMessageType.signal);
+    final replySignal = SignalMessage.deserialize(data: reply.ciphertext);
+    final replyPqRatchet = replySignal.pqRatchet();
+    expect(replyPqRatchet, isNotNull);
+    expect(replyPqRatchet!, isNotEmpty);
+
     expect(utf8.decode(await aliceCipher.decrypt(bobAddress, reply)), 'Hej från Bob');
 
     final followUp = await aliceCipher.encrypt(
       bobAddress, Uint8List.fromList(utf8.encode('Ratchet fortsätter')),
     );
+    expect(followUp.type, CiphertextMessageType.signal);
+    final followUpSignal = SignalMessage.deserialize(data: followUp.ciphertext);
+    final followUpPqRatchet = followUpSignal.pqRatchet();
+    expect(followUpPqRatchet, isNotNull);
+    expect(followUpPqRatchet!, isNotEmpty);
     expect(utf8.decode(await bobCipher.decrypt(aliceAddress, followUp)), 'Ratchet fortsätter');
   });
 }

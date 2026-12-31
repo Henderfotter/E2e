@@ -50,6 +50,7 @@ jobs:
         run: flutter create --platforms=android --project-name gost --no-pub .
 
       - name: Install custom Android Keystore bridge
+        if: hashFiles('tool/android/MainActivity.kt') != ''
         run: |
           mkdir -p android/app/src/main/kotlin/com/example/gost
           cp tool/android/MainActivity.kt android/app/src/main/kotlin/com/example/gost/MainActivity.kt
@@ -64,6 +65,7 @@ jobs:
         run: sed -i '/<application/i\\    <uses-permission android:name="android.permission.INTERNET" />' android/app/src/main/AndroidManifest.xml
 
       - name: Prepare pinned duress-vault native package
+        if: hashFiles('tool/prepare_duress_dependency.sh') != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash tool/prepare_duress_dependency.sh

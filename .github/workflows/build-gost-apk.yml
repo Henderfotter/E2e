@@ -10,6 +10,7 @@ on:
       - part-3-signal-foundation
       - part-4-ciphertext-transport
       - part-5-relay-server
+      - part-6-signal-prekeys
 
 permissions:
   contents: read

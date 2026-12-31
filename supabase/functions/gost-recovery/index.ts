@@ -98,7 +98,7 @@ Deno.serve(async (req: Request) => {
         return reply(400, { error: "Invalid recovery envelope." });
       }
       const serialized = envelopeCanonical(envelope);
-      if (encoder.encode(serialized).length > 2 * 1024 * 1024) {
+      if (encoder.encode(serialized).length > 4 * 1024 * 1024) {
         return reply(413, { error: "Recovery envelope is too large." });
       }
       const digest = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(serialized))));

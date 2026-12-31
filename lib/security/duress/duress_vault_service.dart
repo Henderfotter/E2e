@@ -249,6 +249,7 @@ class DuressVaultService {
     if (!RegExp(r'^[0-9]{6,10}$').hasMatch(pin)) {
       throw ArgumentError('PIN must contain 6–10 digits.');
     }
+  }
 
   static void _wipe(List<int> bytes) {
     bytes.fillRange(0, bytes.length, 0);

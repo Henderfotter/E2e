@@ -109,6 +109,9 @@ class GostRuntime {
     });
   }
 
+  Future<List<Map<String, dynamic>>> messages(String contactId) =>
+      conversations.messages(contactId);
+
   Future<List<Map<String, dynamic>>> receive() async {
     final userId = _userId;
     final messaging = _messaging;

@@ -1,0 +1,11 @@
+[package]
+name = "gost-spqr-adapter"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "AGPL-3.0-only"
+description = "Experimental Rust adapter for Signal's SPQR state machine"
+
+[dependencies]
+spqr = { git = "https://github.com/signalapp/SparsePostQuantumRatchet", rev = "9b848ebbdc8d27571859806d2d55a56206d95dd3" }
+rand = "0.9"

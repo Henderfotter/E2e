@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../theme/gost_theme.dart';
@@ -124,7 +125,10 @@ class _SignedInBootstrapState extends State<_SignedInBootstrap> {
       _activation = _activateRealProfile();
       await _activation;
       if (mounted) setState(() => _checkingVault = false);
-    } catch (_) {
+    } catch (error, stackTrace) {
+      // Keep the user-facing message generic, but preserve the underlying
+      // failure in Android/GitHub test logs so startup faults can be diagnosed.
+      debugPrint('Gost startup bootstrap failed: $error\\n$stackTrace');
       if (mounted) {
         setState(() {
           _bootstrapError = 'Gost kunde inte starta säkert. Inga lokala valvfiler har raderats.';

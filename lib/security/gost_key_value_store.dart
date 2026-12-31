@@ -54,6 +54,7 @@ class ProfileScopedSecureStorage implements GostKeyValueStore {
 
   static const _aad = 'gost/profile-store/v1';
   static const _version = 1;
+  static const _containerKey = 'gost.profile.data.v1';
 
   final Uint8List _key;
   final String blobName;
@@ -65,9 +66,9 @@ class ProfileScopedSecureStorage implements GostKeyValueStore {
   bool _disposed = false;
 
   Future<T> _locked<T>(Future<T> Function() work) {
-    final previous = _globalTails[blobName] ?? Future<void>.value();
+    final previous = _globalTails[_containerKey] ?? Future<void>.value();
     final done = Completer<void>();
-    _globalTails[blobName] = done.future;
+    _globalTails[_containerKey] = done.future;
     _tail = done.future;
     return () async {
       await previous;
@@ -76,16 +77,23 @@ class ProfileScopedSecureStorage implements GostKeyValueStore {
         return await work();
       } finally {
         done.complete();
-        if (identical(_globalTails[blobName], done.future)) {
-          _globalTails.remove(blobName);
+        if (identical(_globalTails[_containerKey], done.future)) {
+          _globalTails.remove(_containerKey);
         }
       }
     }();
   }
 
   Future<Map<String, String>> _loadUnlocked() async {
-    final raw = await _storage.read(key: blobName);
+    final containerRaw = await _storage.read(key: _containerKey);
+    if (containerRaw == null) return <String, String>{};
+    final container = jsonDecode(containerRaw);
+    if (container is! Map) {
+      throw StateError('Profile storage container is invalid.');
+    }
+    final raw = container[blobName];
     if (raw == null) return <String, String>{};
+    if (raw is! String) throw StateError('Profile storage envelope is invalid.');
     final envelope = jsonDecode(raw);
     if (envelope is! Map ||
         envelope['v'] != _version ||
@@ -102,16 +110,17 @@ class ProfileScopedSecureStorage implements GostKeyValueStore {
       secretKey: SecretKey(_key),
       aad: utf8.encode(_aad),
     );
-    final decoded = jsonDecode(utf8.decode(clear));
-    if (decoded is! Map) {
+    try {
+      final decoded = jsonDecode(utf8.decode(clear));
+      if (decoded is! Map) {
+        throw StateError('Profile storage contents are invalid.');
+      }
+      return decoded.map<String, String>(
+        (key, value) => MapEntry(key as String, value as String),
+      );
+    } finally {
       clear.fillRange(0, clear.length, 0);
-      throw StateError('Profile storage contents are invalid.');
     }
-    final result = decoded.map<String, String>(
-      (key, value) => MapEntry(key as String, value as String),
-    );
-    clear.fillRange(0, clear.length, 0);
-    return result;
   }
 
   Future<void> _saveUnlocked(Map<String, String> values) async {
@@ -130,11 +139,17 @@ class ProfileScopedSecureStorage implements GostKeyValueStore {
         'c': base64Encode(box.cipherText),
         'm': base64Encode(box.mac.bytes),
       });
-      await _storage.write(key: blobName, value: envelope);
+      final containerRaw = await _storage.read(key: _containerKey);
+      final container = containerRaw == null
+          ? <String, dynamic>{}
+          : Map<String, dynamic>.from(jsonDecode(containerRaw) as Map);
+      container[blobName] = envelope;
+      final encodedContainer = jsonEncode(container);
+      await _storage.write(key: _containerKey, value: encodedContainer);
       // Read-after-write catches a backend that did not persist the latest
       // complete envelope before the operation reports success.
-      final persisted = await _storage.read(key: blobName);
-      if (persisted != envelope) {
+      final persisted = await _storage.read(key: _containerKey);
+      if (persisted != encodedContainer) {
         throw StateError('Profile storage did not persist the new envelope.');
       }
     } finally {
@@ -160,7 +175,21 @@ class ProfileScopedSecureStorage implements GostKeyValueStore {
         final values = await _loadUnlocked();
         values.remove(key);
         if (values.isEmpty) {
-          await _storage.delete(key: blobName);
+          final containerRaw = await _storage.read(key: _containerKey);
+          if (containerRaw != null) {
+            final container = Map<String, dynamic>.from(
+              jsonDecode(containerRaw) as Map,
+            );
+            container.remove(blobName);
+            if (container.isEmpty) {
+              await _storage.delete(key: _containerKey);
+            } else {
+              await _storage.write(
+                key: _containerKey,
+                value: jsonEncode(container),
+              );
+            }
+          }
         } else {
           await _saveUnlocked(values);
         }

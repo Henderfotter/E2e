@@ -111,6 +111,11 @@ class SafetyRecoveryBackup {
     if (recoveryKey.length != 32) {
       throw ArgumentError('Safety Recovery Key must be 256 bits.');
     }
+    final keys = envelope.keys.toList()..sort();
+    if (keys.join(',') !=
+        'account_id,ciphertext,generation,nonce,salt,tag,version') {
+      throw const FormatException('Recovery backup envelope has unexpected fields.');
+    }
     final v = envelope['version'];
     final accountId = envelope['account_id'];
     final generation = envelope['generation'];

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../app_config.dart';
@@ -165,6 +166,12 @@ class _DuressBootstrapGateState extends State<DuressBootstrapGate> {
           );
           if (!mounted || generation != _generation) return;
           setState(() => _onlineAuth = true);
+      }
+    } on PlatformException catch (error) {
+      if (mounted && generation == _generation) {
+        setState(() => _error = error.code == 'device_secret_missing'
+            ? 'Enhetens skyddsnyckel saknas. Starta om telefonen och försök igen. Återställ inte eller radera valvet.'
+            : 'Enhetens säkra lagring är tillfälligt otillgänglig. Försök igen senare.');
       }
     } catch (_) {
       if (mounted && generation == _generation) {

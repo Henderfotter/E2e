@@ -52,9 +52,10 @@ Deno.serve(async(req:Request)=>{
   if(action==="login"||action==="recover"){
    const publicId=normalize(body?.public_id).toUpperCase();
    if(!/^GOST-[A-Z2-9]{10}$/.test(publicId))return reply(401,{error:"Invalid credentials."});
-   const ip=req.headers.get("x-forwarded-for")?.split(",")[0]?.trim()??"unknown";
-   const attemptKey=await digest(action+":"+publicId+":"+ip);
-   const {data:allowed,error:throttleError}=await admin.rpc("gost_check_login_attempt",{p_attempt_key:attemptKey,p_succeeded:false});
+   // Throttle by account identity, never by client-controlled forwarding headers.
+   // The same bucket covers PIN login and recovery-key authentication.
+   const attemptKey=await digest("account:"+publicId);
+   const {data:allowed,error:throttleError}=await admin.rpc("gost_login_throttle",{p_attempt_key:attemptKey,p_action:"check"});
    if(throttleError)throw new Error("Could not check login throttle.");
    if(allowed!==true)return reply(429,{error:"Try again later."});
    const {data:account}=await admin.from("gost_accounts").select("id,pin_salt,pin_hash,recovery_key_hash").eq("public_id",publicId).maybeSingle();
@@ -75,8 +76,13 @@ Deno.serve(async(req:Request)=>{
      }
     }
    }
-   if(!ok)return reply(401,{error:"Invalid credentials."});
-   const {error:clearThrottleError}=await admin.rpc("gost_check_login_attempt",{p_attempt_key:attemptKey,p_succeeded:true});
+   if(!ok){
+    const {data:stillAllowed,error:recordError}=await admin.rpc("gost_login_throttle",{p_attempt_key:attemptKey,p_action:"failure"});
+    if(recordError)throw new Error("Could not record failed login.");
+    if(stillAllowed!==true)return reply(429,{error:"Try again later."});
+    return reply(401,{error:"Invalid credentials."});
+   }
+   const {error:clearThrottleError}=await admin.rpc("gost_login_throttle",{p_attempt_key:attemptKey,p_action:"success"});
    if(clearThrottleError)throw new Error("Could not clear login throttle.");
    if(!account)return reply(401,{error:"Invalid credentials."});
    const {data:userData,error:userError}=await admin.auth.admin.getUserById(account.id);

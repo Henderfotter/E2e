@@ -19,6 +19,14 @@ class SignalIdentityVault {
   int? _registrationId;
 
   bool get isReady => _identity != null && _registrationId != null;
+
+  IdentityKeyPair get identityKeyPair {
+    final identity = _identity;
+    if (identity == null) {
+      throw StateError('Signal identity has not been initialized.');
+    }
+    return identity;
+  }
   int get registrationId {
     final value = _registrationId;
     if (value == null) throw StateError('Signal identity has not been initialized.');

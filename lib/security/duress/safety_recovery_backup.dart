@@ -21,8 +21,9 @@ class SafetyRecoveryKey {
 
   static Uint8List decode(String value) {
     final normalized = value.trim().toLowerCase();
-    if (!RegExp(r'^[0-9a-f]{64}
-    return Uint8List.fromList(List<int>.generate(
+    if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(normalized)) {
+      throw const FormatException('Invalid Safety Recovery Key.');
+    }
       32,
       (index) => int.parse(normalized.substring(index * 2, index * 2 + 2), radix: 16),
     ));

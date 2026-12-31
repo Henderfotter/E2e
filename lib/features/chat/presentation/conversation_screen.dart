@@ -16,6 +16,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   final _scroll = ScrollController();
   List<Map<String, dynamic>> _messages = [];
   bool _loading = true;
+  bool _refreshing = false;
   bool _sending = false;
   bool _verifying = false;
   bool _verified = false;
@@ -89,7 +90,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
   }
 
   Future<void> _refresh() async {
-    if (_verifying) return;
+    // The timer, manual refresh and post-send refresh can overlap. Serialize
+    // inbox processing so one ciphertext/pre-key is never handled twice.
+    if (_refreshing || _verifying) return;
+    _refreshing = true;
     try {
       final proposals = await GostRuntime.instance.receive();
       for (final proposal in proposals) {
@@ -115,6 +119,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() { _loading = false; _error = error.toString(); });
+    } finally {
+      _refreshing = false;
     }
   }
 

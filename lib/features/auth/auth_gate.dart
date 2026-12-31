@@ -9,39 +9,90 @@ class AuthGate extends StatelessWidget {
   const AuthGate({super.key});
   @override
   Widget build(BuildContext context) {
-    final client=Supabase.instance.client;
+    final client = Supabase.instance.client;
     return StreamBuilder<AuthState>(
-      stream:client.auth.onAuthStateChange,
-      builder:(context,snapshot){
-        final session=snapshot.data?.session??client.auth.currentSession;
-        if(session==null)return const AuthScreen();
-        return _SignedInBootstrap(userId:session.user.id);
+      stream: client.auth.onAuthStateChange,
+      builder: (context, snapshot) {
+        final session = snapshot.data?.session ?? client.auth.currentSession;
+        if (session == null) return const AuthScreen();
+        return _SignedInBootstrap(userId: session.user.id);
       },
     );
   }
 }
+
 class _SignedInBootstrap extends StatefulWidget {
   const _SignedInBootstrap({required this.userId});
   final String userId;
-  @override State<_SignedInBootstrap> createState()=>_SignedInBootstrapState();
+  @override
+  State<_SignedInBootstrap> createState() => _SignedInBootstrapState();
 }
-class _SignedInBootstrapState extends State<_SignedInBootstrap>{
+
+class _SignedInBootstrapState extends State<_SignedInBootstrap> {
   late Future<void> _activation;
-  @override void initState(){super.initState();_activation=GostRuntime.instance.activate(widget.userId);}
-  @override void didUpdateWidget(covariant _SignedInBootstrap old){super.didUpdateWidget(old);if(old.userId!=widget.userId)_activation=GostRuntime.instance.activate(widget.userId);}
-  @override Widget build(BuildContext context)=>FutureBuilder<void>(
-    future:_activation,
-    builder:(context,snapshot){
-      if(snapshot.connectionState!=ConnectionState.done)return const Scaffold(body:Center(child:CircularProgressIndicator()));
-      if(snapshot.hasError)return Scaffold(appBar:AppBar(title:const Text('Gost kunde inte starta')),body:Center(child:Padding(padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[Text('${snapshot.error}',textAlign:TextAlign.center),const SizedBox(height:16),FilledButton(onPressed:()=>setState(()=>_activation=GostRuntime.instance.activate(widget.userId)),child:const Text('Försök igen')),TextButton(onPressed:()=>Supabase.instance.client.auth.signOut(),child:const Text('Logga ut'))]))));
-      return ChatListScreen(userId:widget.userId);
-    });
+
+  Future<void> _activateRealProfile() async {
+    await GostRuntime.instance.initialize();
+    await GostRuntime.instance.activate(widget.userId);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _activation = _activateRealProfile();
+  }
+
+  @override
+  void didUpdateWidget(covariant _SignedInBootstrap old) {
+    super.didUpdateWidget(old);
+    if (old.userId != widget.userId) {
+      _activation = _activateRealProfile();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<void>(
+    future: _activation,
+    builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done) {
+        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      }
+      if (snapshot.hasError) {
+        return Scaffold(
+          appBar: AppBar(title: const Text('Gost kunde inte starta')),
+          body: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('${snapshot.error}', textAlign: TextAlign.center),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    onPressed: () => setState(() {
+                      _activation = _activateRealProfile();
+                    }),
+                    child: const Text('Försök igen'),
+                  ),
+                  TextButton(
+                    onPressed: () => Supabase.instance.client.auth.signOut(),
+                    child: const Text('Logga ut'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      }
+      return ChatListScreen(userId: widget.userId);
+    },
+  );
 }
 
 enum _AuthMode { login, register, recover }
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
-  @override State<AuthScreen> createState()=>_AuthScreenState();
+  @override State<AuthScreen> createState() => _AuthScreenState();
 }
 class _AuthScreenState extends State<AuthScreen>{
   final _id=TextEditingController(),_pin=TextEditingController(),_recovery=TextEditingController();

@@ -125,14 +125,14 @@ class SignalPreKeyManager {
     final signedPublicKey = signedPrivateKey.getPublicKey();
     final signedSignature = identityVault.sign(signedPublicKey.serialize());
     final signedRecord = SignedPreKeyRecord(
-      id: _signedPreKeyId,
+      id: _initialSignedPreKeyId,
       timestamp: BigInt.from(DateTime.now().millisecondsSinceEpoch),
       publicKey: signedPublicKey,
       privateKey: signedPrivateKey,
       signature: signedSignature.toList(),
     );
     await _storage.write(
-      key: _signedPreKeyStorageKey,
+      key: _signedPreKeyKey(_initialSignedPreKeyId),
       value: base64Encode(signedRecord.serialize()),
     );
 
@@ -140,13 +140,13 @@ class SignalPreKeyManager {
     final kyberPublicKey = kyberKeyPair.getPublicKey();
     final kyberSignature = identityVault.sign(kyberPublicKey.serialize());
     final kyberRecord = KyberPreKeyRecord.create(
-      id: _kyberPreKeyId,
+      id: _initialKyberPreKeyId,
       timestamp: BigInt.from(DateTime.now().millisecondsSinceEpoch),
       keyPair: kyberKeyPair,
       signature: kyberSignature.toList(),
     );
     await _storage.write(
-      key: _kyberPreKeyStorageKey,
+      key: _kyberPreKeyKey(_initialKyberPreKeyId),
       value: base64Encode(kyberRecord.serialize()),
     );
 
@@ -158,13 +158,13 @@ class SignalPreKeyManager {
       'identityKey': base64Encode(identityVault.exportPublicIdentity()),
       'oneTimePreKeys': oneTimePublicKeys,
       'signedPreKey': {
-        'id': _signedPreKeyId,
+        'id': _initialSignedPreKeyId,
         'publicKey': base64Encode(signedPublicKey.serialize()),
         'signature': base64Encode(signedSignature),
         'timestamp': signedRecord.timestamp.toString(),
       },
       'kyberPreKey': {
-        'id': _kyberPreKeyId,
+        'id': _initialKyberPreKeyId,
         'publicKey': base64Encode(kyberPublicKey.serialize()),
         'signature': base64Encode(kyberSignature),
         'timestamp': kyberRecord.timestamp.toString(),

@@ -41,8 +41,8 @@ void main() {
 
     expect(await stores.containsSignedPreKey(7), isTrue);
     expect(await stores.containsKyberPreKey(9), isTrue);
-    expect((await stores.loadSignedPreKey(7))?.id, 7);
-    expect((await stores.loadKyberPreKey(9))?.id, 9);
+    expect((await stores.loadSignedPreKey(7))?.id(), 7);
+    expect((await stores.loadKyberPreKey(9))?.id(), 9);
     expect(await stores.getAllSignedPreKeyIds(), contains(7));
     expect(await stores.getAllKyberPreKeyIds(), contains(9));
 

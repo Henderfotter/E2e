@@ -60,6 +60,10 @@ class GostRuntime {
     }
   }
 
+  Future<void> rotateRestoredPreKeys() async {
+    await preKeyManager.rotateAfterRestore(identityVault: identityVault);
+  }
+
   /// Drop in-memory Signal identity material and pending proposals when the
   /// local duress gate locks. Persistent encrypted records remain on disk.
   void deactivate({bool disposeStorage = true}) {

@@ -48,13 +48,32 @@ class SignalPreKeyManager {
             decoded['version'] == 1 &&
             decoded['oneTimePreKeys'] is List &&
             (decoded['oneTimePreKeys'] as List).length == poolSize) {
-          _publicBundle = decoded;
-          return;
+          final signedRecord = await _storage.read(key: _signedPreKeyStorageKey);
+          final kyberRecord = await _storage.read(key: _kyberPreKeyStorageKey);
+          var complete = signedRecord != null && kyberRecord != null;
+          for (final item in decoded['oneTimePreKeys'] as List) {
+            if (item is! Map || item['id'] is! int) {
+              complete = false;
+              break;
+            }
+            final stored = await _storage.read(
+              key: '$_oneTimePreKeyPrefix${item['id']}',
+            );
+            if (stored == null) {
+              complete = false;
+              break;
+            }
+          }
+          if (complete) {
+            _publicBundle = decoded;
+            return;
+          }
         }
       } catch (_) {
         // Rebuild only the pre-key pool. The long-term identity is not changed.
       }
     }
+
 
     final oneTimePublicKeys = <Map<String, dynamic>>[];
     for (final id in nextPreKeyIds(startId: 1, count: poolSize)) {

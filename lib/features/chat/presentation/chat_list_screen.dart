@@ -32,7 +32,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
 
   Future<void> _load() async {
     final contacts = await LocalChatStore.instance.contacts();
-    if (!mounted) return;
+    if (!mounted) { return; }
     setState(() { _contacts = contacts; _loading = false; });
   }
 

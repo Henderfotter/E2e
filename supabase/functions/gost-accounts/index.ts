@@ -81,6 +81,7 @@ Deno.serve(async(req:Request)=>{
     return reply(401,{error:"Invalid credentials."});
    }
    await admin.from("gost_login_attempts").delete().eq("attempt_key",attemptKey);
+   if(!account)return reply(401,{error:"Invalid credentials."});
    const {data:userData,error:userError}=await admin.auth.admin.getUserById(account.id);
    if(userError||!userData.user?.email)return reply(401,{error:"Invalid credentials."});
    const tokenHash=await issueMagic(userData.user.email);

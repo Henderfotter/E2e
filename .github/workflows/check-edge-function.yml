@@ -6,6 +6,7 @@ on:
       - integration-signal-relay
       - feature/random-id-pin-accounts
       - feature/duress-part-1-foundation
+      - feature/duress-part-2-recovery
     paths:
       - "supabase/functions/**"
       - "supabase/migrations/**"

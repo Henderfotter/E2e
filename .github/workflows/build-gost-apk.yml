@@ -2,7 +2,6 @@ name: Build Gost Android APK
 
 on:
   workflow_dispatch:
-  pull_request:
   push:
     branches:
       - part-1-foundation

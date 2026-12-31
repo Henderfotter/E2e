@@ -68,7 +68,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.delete_sweep_outlined, color: GostTheme.muted),
           title: const Text('Rensa lokal data'),
-          subtitle: const Text('Raderar lokal data på den här telefonen. Ditt konto raderas inte.'),
+          subtitle: const Text('Rensar lokal information på den här telefonen.'),
           onTap: widget.onEraseLocalData == null
               ? null
               : () => showDialog<void>(

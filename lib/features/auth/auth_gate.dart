@@ -68,7 +68,9 @@ class _SignedInBootstrapState extends State<_SignedInBootstrap> {
       if (state == DuressVaultState.interrupted) {
         throw StateError('En ofärdig lokal konfiguration finns. Gå tillbaka till låsskärmen.');
       }
-      await _activateRealProfile();
+      _activation = _activateRealProfile();
+      await _activation;
+      if (mounted) setState(() => _checkingVault = false);
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -110,10 +112,12 @@ class _SignedInBootstrapState extends State<_SignedInBootstrap> {
     if (!mounted) return;
     setState(() {
       _checkingVault = true;
+      _publicId = null;
       _bootstrapError = null;
     });
     try {
-      await _activateRealProfile();
+      _activation = _activateRealProfile();
+      await _activation;
       if (mounted) setState(() => _checkingVault = false);
     } catch (_) {
       if (mounted) {

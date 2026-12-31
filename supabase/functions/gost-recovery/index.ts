@@ -19,6 +19,17 @@ const encoder = new TextEncoder();
 const hex = (bytes: Uint8Array) =>
   Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return "[" + value.map(canonical).join(",") + "]";
+  if (value && typeof value === "object") {
+    const object = value as Record<string, unknown>;
+    return "{" + Object.keys(object).sort().map((key) =>
+      JSON.stringify(key) + ":" + canonical(object[key])
+    ).join(",") + "}";
+  }
+  return JSON.stringify(value);
+}
+
 async function authenticate(req: Request) {
   const authorization = req.headers.get("authorization") ?? "";
   if (!authorization.startsWith("Bearer ")) return null;
@@ -57,7 +68,7 @@ Deno.serve(async (req: Request) => {
           !validEnvelope(envelope, user.id, generation)) {
         return reply(400, { error: "Invalid recovery envelope." });
       }
-      const serialized = JSON.stringify(envelope);
+      const serialized = canonical(envelope);
       if (encoder.encode(serialized).length > 2 * 1024 * 1024) {
         return reply(413, { error: "Recovery envelope is too large." });
       }
@@ -80,7 +91,7 @@ Deno.serve(async (req: Request) => {
         .maybeSingle();
       if (error) throw new Error("Could not read recovery envelope.");
       if (!data) return reply(404, { error: "No recovery backup exists." });
-      const serialized = JSON.stringify(data.envelope);
+      const serialized = canonical(data.envelope);
       const digest = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(serialized))));
       if (digest !== data.envelope_sha256) {
         return reply(500, { error: "Recovery envelope integrity check failed." });

@@ -138,16 +138,26 @@ class _ConversationScreenState extends State<ConversationScreen> {
     if (text.isEmpty || _sending) return;
     setState(() { _sending = true; _error = null; });
     try {
+      late final bool delivered;
       try {
-        await GostRuntime.instance.send(widget.contactId, text);
+        delivered = await GostRuntime.instance.send(widget.contactId, text);
       } on PeerVerificationRequired catch (verification) {
         final accepted = await _confirmPeer(verification.proposal, outgoing: true);
         if (!accepted) {
           throw StateError('Säkerhetsnumret verifierades inte. Inget meddelande skickades.');
         }
-        await GostRuntime.instance.send(widget.contactId, text);
+        delivered = await GostRuntime.instance.send(widget.contactId, text);
       }
       _controller.clear();
+      final saved = await GostRuntime.instance.messages(widget.contactId);
+      if (mounted) setState(() => _messages = saved);
+      if (!delivered && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Meddelandet är krypterat och sparat på enheten. Det skickas automatiskt när reläanslutningen återkommer.'),
+          ),
+        );
+      }
       await _refresh();
     } catch (error) {
       if (mounted) {
@@ -218,6 +228,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
                   Text(message['text'] as String),
                   const SizedBox(height: 4),
                   Text(_time(message['createdAt']), style: const TextStyle(color: Colors.white60, fontSize: 10)),
+                  if (message['deliveryState'] == 'pending') ...[
+                    const SizedBox(height: 2),
+                    const Text('Väntar på reläanslutning',
+                      style: TextStyle(color: Colors.white60, fontSize: 9)),
+                  ],
                 ]),
               ),
             );

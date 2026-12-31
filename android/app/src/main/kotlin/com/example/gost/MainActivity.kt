@@ -3,8 +3,6 @@ package com.example.gost
 import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
-import android.util.Log
-import androidx.annotation.NonNull
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -15,7 +13,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.Mac
 
 class MainActivity : FlutterActivity() {
-    override fun configureFlutterEngine(@NonNull flutterEngine: FlutterEngine) {
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result ->
@@ -41,10 +39,10 @@ class MainActivity : FlutterActivity() {
                         }
                         else -> result.notImplemented()
                     }
-                } catch (error: DeviceSecretMissingException) {
+                } catch (_: DeviceSecretMissingException) {
                     result.error("device_secret_missing", "Protected vault key is missing", null)
-                } catch (error: Exception) {
-                    // Do not log PINs, key material, paths or profile information.
+                } catch (_: Exception) {
+                    // Never log PINs, key material, paths or profile information.
                     result.error("device_secret_unavailable", "Protected storage is unavailable", null)
                 }
             }
@@ -68,15 +66,12 @@ private object DeviceSecret {
         var keyStore = loadKeyStore()
         var key = keyStore.getKey(ALIAS, null)
         if (key == null) {
-            // Replacing a lost key would make an existing vault permanently
-            // unreadable. Fail closed instead.
             if (vaultFile.exists()) throw DeviceSecretMissingException()
             generateKey()
             keyStore = loadKeyStore()
             key = keyStore.getKey(ALIAS, null)
                 ?: throw IllegalStateException("Keystore did not retain the generated key")
         }
-
         val mac = Mac.getInstance("HmacSHA256")
         mac.init(key)
         return mac.doFinal(LABEL.toByteArray(Charsets.UTF_8))
@@ -84,9 +79,7 @@ private object DeviceSecret {
 
     @Synchronized
     fun deleteAfterVaultReset(vaultFile: File) {
-        if (vaultFile.exists()) {
-            throw IllegalStateException("Vault must be deleted before its device key")
-        }
+        if (vaultFile.exists()) throw IllegalStateException("Vault must be deleted before its device key")
         val keyStore = loadKeyStore()
         if (keyStore.containsAlias(ALIAS)) keyStore.deleteEntry(ALIAS)
     }
@@ -99,10 +92,10 @@ private object DeviceSecret {
             KeyProperties.KEY_ALGORITHM_HMAC_SHA256,
             "AndroidKeyStore"
         )
-
         fun spec(useStrongBox: Boolean): KeyGenParameterSpec =
             KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_SIGN)
                 .setKeySize(256)
+                .setDigests(KeyProperties.DIGEST_SHA256)
                 .apply {
                     if (useStrongBox && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                         setIsStrongBoxBacked(true)
@@ -116,10 +109,14 @@ private object DeviceSecret {
                 generator.generateKey()
                 return
             } catch (_: ProviderException) {
-                // StrongBox is optional; fall back to the device Keystore/TEE.
+                // StrongBox is optional. Do not overwrite a key if the provider
+                // created it before reporting a failure.
+                if (loadKeyStore().getKey(ALIAS, null) != null) return
             }
         }
-        generator.init(spec(useStrongBox = false))
-        generator.generateKey()
+        if (loadKeyStore().getKey(ALIAS, null) == null) {
+            generator.init(spec(useStrongBox = false))
+            generator.generateKey()
+        }
     }
 }

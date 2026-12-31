@@ -36,6 +36,8 @@ class GostRuntime {
       _conversations ?? (throw StateError('Profile storage is not initialized.'));
   SignalMessagingService? _messaging;
   String? _userId;
+  bool _directoryReady = false;
+  bool get isDirectoryReady => _directoryReady;
   final Map<String, PeerVerificationProposal> _proposals = {};
 
   bool get isConfigured => relayUrl.isNotEmpty;
@@ -73,6 +75,7 @@ class GostRuntime {
     _proposals.clear();
     _messaging = null;
     _userId = null;
+    _directoryReady = false;
     _identityVault?.dispose();
     _identityVault = null;
     _preKeyManager = null;
@@ -86,16 +89,33 @@ class GostRuntime {
 
   Future<void> activate(String userId) async {
     if (!isConfigured) throw StateError('GOST_RELAY_URL saknas i appbygget.');
+    final session = Supabase.instance.client.auth.currentSession;
+    if (session == null) throw StateError('Du är inte inloggad.');
     _userId = userId;
     _messaging = SignalMessagingService(
       localAddress: ProtocolAddress(name: userId, deviceId: 1),
       stores: stores,
     );
+    // Local vault and Signal identity readiness must not depend on network
+    // availability. Publish the public bundle lazily/retry before directory use.
+    _directoryReady = false;
+    try {
+      await ensureDirectoryReady();
+    } catch (_) {
+      // Keep local profile usable; directory-dependent actions retry and surface
+      // their own actionable error instead of blocking PIN unlock.
+    }
+  }
+
+  Future<void> ensureDirectoryReady() async {
+    if (_directoryReady) return;
+    if (!isConfigured) throw StateError('GOST_RELAY_URL saknas i appbygget.');
     final session = Supabase.instance.client.auth.currentSession;
     if (session == null) throw StateError('Du är inte inloggad.');
     final directory = _directory(session.accessToken);
     try {
       await directory.publish(preKeyManager.publicBundle);
+      _directoryReady = true;
     } finally {
       directory.close();
     }
@@ -120,6 +140,7 @@ class GostRuntime {
     final userId = _userId;
     final session = Supabase.instance.client.auth.currentSession;
     if (userId == null || session == null) throw StateError('Du är inte inloggad.');
+    await ensureDirectoryReady();
     final remote = ProtocolAddress(name: peerId, deviceId: 1);
     final existing = await stores.getIdentity(remote);
     final directory = _directory(session.accessToken);

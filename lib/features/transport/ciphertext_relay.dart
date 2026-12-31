@@ -3,7 +3,7 @@ import 'package:http/http.dart' as http;
 import 'ciphertext_envelope.dart';
 
 /// Adapter for an untrusted mailbox. The API accepts ciphertext bytes only.
-/// POST /v1/messages; GET /v1/messages/inbox?recipient_id=<device-id>.
+/// POST /v1/messages; GET /v1/messages/inbox?recipient_id=<authenticated-user-id>.
 class CiphertextRelay {
   CiphertextRelay({required Uri baseUri, required String accessToken, http.Client? client})
       : _baseUri = baseUri.path.endsWith('/') ? baseUri : baseUri.replace(path: '${baseUri.path}/'), _accessToken = accessToken, _client = client ?? http.Client() {

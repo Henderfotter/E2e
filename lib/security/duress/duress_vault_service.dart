@@ -12,10 +12,21 @@ enum DuressVaultState { empty, interrupted, ready }
 enum DuressUnlockStatus { opened, wrongPin, unreadable, unsupportedVersion }
 
 class DuressUnlockResult {
-  const DuressUnlockResult(this.status, {this.settings});
+  const DuressUnlockResult(
+    this.status, {
+    this.settings,
+    this.blobKey,
+    this.storageBlobName,
+  });
 
   final DuressUnlockStatus status;
   final Map<String, dynamic>? settings;
+  final Uint8List? blobKey;
+  final String? storageBlobName;
+
+  void dispose() {
+    blobKey?.fillRange(0, blobKey!.length, 0);
+  }
 }
 
 /// Owns native vault handles. Vault, Session and Admin objects are created,
@@ -142,6 +153,8 @@ class DuressVaultService {
           final session = vault.unlock(pin: pinBytes);
           try {
             final profile = session.profile();
+            final blobKey = session.blobKey();
+            final storageBlobName = session.blobName('gost.secure-store.v1');
             try {
               final decoded = jsonDecode(utf8.decode(profile.settings));
               if (decoded is! Map) {
@@ -150,9 +163,12 @@ class DuressVaultService {
               return DuressUnlockResult(
                 DuressUnlockStatus.opened,
                 settings: Map<String, dynamic>.from(decoded),
+                blobKey: Uint8List.fromList(blobKey),
+                storageBlobName: storageBlobName,
               );
             } finally {
               _wipeProfile(profile);
+              _wipe(blobKey);
             }
           } finally {
             session.wipe();

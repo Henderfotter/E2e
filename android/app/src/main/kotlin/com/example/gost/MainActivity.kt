@@ -9,7 +9,6 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.security.KeyStore
-import java.security.ProviderException
 import javax.crypto.KeyGenerator
 import javax.crypto.Mac
 import javax.crypto.SecretKeyFactory
@@ -120,7 +119,7 @@ private object DeviceSecret {
                 generator.init(spec(useStrongBox = true))
                 generator.generateKey()
                 return
-            } catch (_: ProviderException) {
+            } catch (_: Exception) {
                 // StrongBox is optional. Do not overwrite a key if the provider
                 // created it before reporting a failure.
                 if (loadKeyStore().getKey(ALIAS, null) != null) return

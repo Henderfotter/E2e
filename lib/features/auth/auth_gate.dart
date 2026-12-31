@@ -17,11 +17,13 @@ class AuthGate extends StatelessWidget {
     required this.requireLocalUnlock,
     required this.onLocalLock,
     required this.onLocalVaultCreated,
+    required this.onEraseLocalData,
   });
 
   final bool requireLocalUnlock;
   final VoidCallback onLocalLock;
   final VoidCallback onLocalVaultCreated;
+  final Future<void> Function(String pin) onEraseLocalData;
 
   @override
   Widget build(BuildContext context) {
@@ -41,6 +43,7 @@ class AuthGate extends StatelessWidget {
           userId: session.user.id,
           onLocalVaultCreated: onLocalVaultCreated,
           onLocalLock: onLocalLock,
+          onEraseLocalData: onEraseLocalData,
         );
       },
     );
@@ -52,10 +55,12 @@ class _SignedInBootstrap extends StatefulWidget {
     required this.userId,
     required this.onLocalVaultCreated,
     required this.onLocalLock,
+    required this.onEraseLocalData,
   });
   final String userId;
   final VoidCallback onLocalVaultCreated;
   final VoidCallback onLocalLock;
+  final Future<void> Function(String pin) onEraseLocalData;
   @override
   State<_SignedInBootstrap> createState() => _SignedInBootstrapState();
 }
@@ -328,6 +333,7 @@ class _SignedInBootstrapState extends State<_SignedInBootstrap> {
         return ChatListScreen(
           userId: widget.userId,
           onLocalLock: widget.onLocalLock,
+          onEraseLocalData: widget.onEraseLocalData,
         );
       },
     );

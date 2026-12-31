@@ -10,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../features/transport/ciphertext_envelope.dart';
 import '../features/transport/ciphertext_relay.dart';
 import 'secure_signal_stores.dart';
+import 'durable_session_store.dart';
 import 'signal_directory_client.dart';
 import 'signal_identity_vault.dart';
 import 'signal_messaging_service.dart';
@@ -22,7 +23,11 @@ class GostRuntime {
   static const relayUrl = String.fromEnvironment('GOST_RELAY_URL', defaultValue: GostAppConfig.relayUrl);
   final SignalIdentityVault identityVault = SignalIdentityVault();
   final SignalPreKeyManager preKeyManager = SignalPreKeyManager();
-  late final SecureSignalStores stores = SecureSignalStores(identityVault: identityVault);
+  final DurableSessionStore sessionStore = DurableSessionStore();
+  late final SecureSignalStores stores = SecureSignalStores(
+    identityVault: identityVault,
+    sessionStore: sessionStore,
+  );
   final SecureConversationStore conversations = SecureConversationStore();
   SignalMessagingService? _messaging;
   String? _userId;
@@ -32,6 +37,7 @@ class GostRuntime {
 
   Future<void> initialize() async {
     await identityVault.initialize();
+    await stores.initialize();
     await preKeyManager.initialize(identityVault: identityVault);
   }
 

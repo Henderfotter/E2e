@@ -49,19 +49,19 @@ class _LocalDataResetDialogState extends State<LocalDataResetDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Radera lokala Gost-profiler'),
+    title: const Text('Rensa lokal Gost-data'),
     content: SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Text(
-            'Detta raderar alla lokala profiler, nycklar, sessioner och chattdata på den här telefonen. '
+            'Detta raderar lokal Gost-data, nycklar, sessioner och chattdata på den här telefonen. '
             'Det raderar inte ditt Gost-konto eller kopior som redan finns på andra enheter eller hos mottagare.',
           ),
           const SizedBox(height: 12),
           const Text(
-            'Åtgärden är densamma i alla profiler. Kontrollera att du har en fungerande backup, eller att du accepterar att lokal data går förlorad.',
+            'Kontrollera att du har en fungerande backup, eller att du accepterar att lokal data går förlorad.',
           ),
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,

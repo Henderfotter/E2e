@@ -1,4 +1,5 @@
 name: Build Gost Android APK
+# Duress foundation branch runs the same analyze, test and release-build gate.
 
 on:
   workflow_dispatch:

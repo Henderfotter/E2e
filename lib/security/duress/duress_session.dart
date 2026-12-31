@@ -41,11 +41,17 @@ class DuressSessionCoordinator {
 
   Future<void> unlockLocalWorkspace(String pin) async {
     final session = await _vault.unlock(pin);
+    List<int>? profile;
+    List<int>? storageKey;
     try {
-      final profile = await session.readProfile();
-      final storageKey = await session.readStorageKey();
+      profile = await session.readProfile();
+      storageKey = await session.readStorageKey();
       await _workspace.open(profile: profile, storageKey: storageKey);
     } finally {
+      // The Dart bindings return ordinary copies. Clear those copies as soon as
+      // the local workspace has consumed them; native close clears native state.
+      profile?.fillRange(0, profile.length, 0);
+      storageKey?.fillRange(0, storageKey.length, 0);
       await session.close();
     }
   }

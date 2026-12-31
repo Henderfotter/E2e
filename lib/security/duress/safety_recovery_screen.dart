@@ -107,6 +107,12 @@ class _SafetyRecoveryScreenState extends State<SafetyRecoveryScreen> {
             'Panikradering är fortfarande avstängd tills återställning på en annan enhet är verifierad.',
             style: TextStyle(color: GostTheme.muted),
           ),
+          const SizedBox(height: 16),
+          const Text(
+            'Utvecklingsstatus: backupens SQL-migration och serverfunktion finns ännu bara i GitHub-grenen och är inte driftsatta i Supabase. Den här skärmen kan därför inte spara en live-backup förrän backend är aktiverad.',
+            style: TextStyle(color: Colors.orangeAccent),
+            textAlign: TextAlign.center,
+          ),
           const SizedBox(height: 24),
           if (_generatedKey != null) ...[
             const Text('Din nya Safety Recovery Key', style: TextStyle(fontWeight: FontWeight.bold)),

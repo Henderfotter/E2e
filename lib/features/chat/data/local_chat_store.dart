@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../../../security/duress/duress_profile_storage_context.dart';
+import '../../../security/gost_key_value_store.dart';
 
 /// All user chat metadata is stored inside the currently unlocked vault
 /// profile's authenticated-encryption envelope. No global preferences.
@@ -13,10 +14,10 @@ class LocalChatStore {
   static const _messagesKey = 'gost.messages.v1';
   static const _settingsKey = 'gost.settings.v1';
 
-  dynamic get _storage => DuressProfileStorageContext.instance.storage;
+  GostKeyValueStore get _storage => DuressProfileStorageContext.instance.storage;
 
   Future<List<Map<String, dynamic>>> contacts() async {
-    final raw = await _storage.read(key: _contactsKey) as String?;
+    final raw = await _storage.read(key: _contactsKey);
     if (raw == null) {
       const empty = <Map<String, dynamic>>[];
       await _storage.write(key: _contactsKey, value: jsonEncode(empty));
@@ -29,7 +30,7 @@ class LocalChatStore {
       _storage.write(key: _contactsKey, value: jsonEncode(value));
 
   Future<List<Map<String, dynamic>>> messages(String contactId) async {
-    final raw = await _storage.read(key: _messagesKey) as String?;
+    final raw = await _storage.read(key: _messagesKey);
     final all = _decodeMap(raw);
     return List<Map<String, dynamic>>.from(all[contactId] as List? ?? const []);
   }
@@ -45,7 +46,7 @@ class LocalChatStore {
   }
 
   Future<Map<String, dynamic>> settings() async {
-    final raw = await _storage.read(key: _settingsKey) as String?;
+    final raw = await _storage.read(key: _settingsKey);
     return _decodeMap(raw);
   }
 

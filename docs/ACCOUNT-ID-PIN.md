@@ -21,7 +21,7 @@ Friend edges reference internal account UUIDs, never public IDs. A future public
 
 ## Security requirements before enabling this in the app
 1. Deploy the matching `gost-accounts` Edge Function source only after its CI checks and integration tests pass. The deployed function currently may lag behind this branch.
-2. Add collision-safe public-ID allocation with retry and unique-constraint handling.
+2. Keep collision-safe public-ID allocation with bounded retry on unique-constraint conflicts (implemented in branch source); add a dedicated integration test for forced collisions.
 3. Implement public-ID rotation, contact lookup, friend creation and friend retention end-to-end.
 4. Add abuse protection beyond per-account lockout, including source/network controls at a trusted gateway layer, monitoring and alerting. Do not trust client-supplied forwarding headers as a source of identity.
 5. Design an authenticated, end-to-end encrypted Signal identity backup/transfer. A PIN reset or successful Supabase login alone does not recover Signal private keys.

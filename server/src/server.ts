@@ -143,6 +143,15 @@ const server = createServer(async (req, res) => {
       return send(res, 202, { accepted: true, id: message.id });
     }
 
+    const acknowledgeMatch = req.method === "DELETE" && url.pathname.match(/^\\/v1\\/messages\\/([0-9a-f-]{36})$/i);
+    if (acknowledgeMatch) {
+      const result = await pool.query(
+        "DELETE FROM messages WHERE id = $1 AND recipient_id = $2 RETURNING id",
+        [acknowledgeMatch[1], userId],
+      );
+      return send(res, result.rowCount === 1 ? 200 : 404, { acknowledged: result.rowCount === 1 });
+    }
+
     if (req.method === "GET" && url.pathname === "/v1/messages/inbox") {
       const recipient = url.searchParams.get("recipient_id");
       if (recipient !== userId) return send(res, 403, { error: "Inbox access denied." });

@@ -11,6 +11,7 @@ on:
       - part-4-ciphertext-transport
       - part-5-relay-server
       - part-6-signal-prekeys
+      - part-7-signal-sessions
 
 permissions:
   contents: read
@@ -57,7 +58,7 @@ jobs:
       - name: Upload Gost APK
         uses: actions/upload-artifact@v7
         with:
-          name: gost-part-3-signal-foundation
+          name: gost-part-7-signal-sessions
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14

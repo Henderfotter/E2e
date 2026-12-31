@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../theme/gost_theme.dart';
 import '../../security/gost_runtime.dart';
 import '../../security/duress/duress_vault_service.dart';
+import '../../security/duress/duress_profile_storage_context.dart';
 import '../../security/duress/duress_vault_setup_screen.dart';
 import '../chat/presentation/chat_list_screen.dart';
 
@@ -63,7 +64,9 @@ class _SignedInBootstrapState extends State<_SignedInBootstrap> {
   late Future<void> _activation;
 
   Future<void> _activateRealProfile() async {
-    await GostRuntime.instance.initialize();
+    await GostRuntime.instance.initialize(
+      storage: DuressProfileStorageContext.instance.storage,
+    );
     if (!mounted) {
       GostRuntime.instance.deactivate();
       return;
@@ -139,6 +142,18 @@ class _SignedInBootstrapState extends State<_SignedInBootstrap> {
       decoyPin: decoyPin,
       publicId: id,
     );
+    final opened = await DuressVaultService.instance.unlock(primaryPin);
+    if (opened.status != DuressUnlockStatus.opened ||
+        opened.blobKey == null ||
+        opened.storageBlobName == null) {
+      opened.dispose();
+      throw StateError('The newly created local profile could not be opened.');
+    }
+    DuressProfileStorageContext.instance.activate(
+      blobKey: opened.blobKey!,
+      storageBlobName: opened.storageBlobName!,
+    );
+    opened.dispose();
     widget.onLocalVaultCreated();
     if (!mounted) return;
     setState(() {

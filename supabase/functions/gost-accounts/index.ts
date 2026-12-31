@@ -59,6 +59,8 @@ Deno.serve(async(req:Request)=>{
     await admin.auth.admin.deleteUser(user.id);
     throw new Error("Could not allocate a unique Gost ID.");
    }
+   const {error:metadataError}=await admin.auth.admin.updateUserById(user.id,{user_metadata:{public_id:publicId}});
+   if(metadataError)throw new Error("Could not attach the public account identifier.");
    const tokenHash=await issueMagic(email);
    return reply(201,{public_id:publicId,token_hash:tokenHash,recovery_key:recovery});
   }
@@ -100,8 +102,23 @@ Deno.serve(async(req:Request)=>{
    if(!account)return reply(401,{error:"Invalid credentials."});
    const {data:userData,error:userError}=await admin.auth.admin.getUserById(account.id);
    if(userError||!userData.user?.email)return reply(401,{error:"Invalid credentials."});
+   const {error:metadataError}=await admin.auth.admin.updateUserById(account.id,{
+    user_metadata:{...(userData.user.user_metadata??{}),public_id:publicId},
+   });
+   if(metadataError)throw new Error("Could not update account metadata.");
    const tokenHash=await issueMagic(userData.user.email);
    return reply(200,{token_hash:tokenHash,public_id:publicId});
+  }
+  if(action==="me"){
+   const authorization=req.headers.get("authorization")??"";
+   const token=authorization.replace(/^Bearer\\s+/i,"");
+   if(!token)return reply(401,{error:"Authentication required."});
+   const {data:userData,error:userError}=await authClient.auth.getUser(token);
+   if(userError||!userData.user)return reply(401,{error:"Authentication required."});
+   const {data:account,error:accountError}=await admin.from("gost_accounts")
+    .select("public_id").eq("id",userData.user.id).maybeSingle();
+   if(accountError||!account)return reply(404,{error:"Account not found."});
+   return reply(200,{public_id:account.public_id});
   }
   return reply(400,{error:"Unknown action."});
  }catch(e){console.error("gost-accounts failure",e);return reply(500,{error:"Account operation failed."});}

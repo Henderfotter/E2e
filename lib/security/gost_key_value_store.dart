@@ -54,9 +54,10 @@ class FlutterGostKeyValueStore implements GostKeyValueStore {
   void dispose() {}
 }
 
-/// One encrypted key-value namespace per duress-vault profile. The only
-/// platform-storage key is the opaque blob name returned by Session.blobName;
-/// all Signal record names and values live inside one AES-GCM envelope.
+/// One encrypted key-value namespace per duress-vault profile. Platform
+/// storage contains one neutral container key; opaque Session.blobName values
+/// are used only inside that encrypted container. All records live in an
+/// authenticated AES-GCM envelope derived from the active profile's blob key.
 class ProfileScopedSecureStorage implements GostKeyValueStore {
   ProfileScopedSecureStorage({
     required Uint8List blobKey,

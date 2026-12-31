@@ -136,7 +136,7 @@ class GostRuntime {
     return '${hex.substring(0,8)}-${hex.substring(8,12)}-${hex.substring(12,16)}-${hex.substring(16,20)}-${hex.substring(20)}';
   }
 
-  Future<PeerVerificationProposal> preparePeer(String peerId, {bool claimPreKey = true}) async {
+  Future<PeerVerificationProposal> preparePeer(String peerId, {bool claimPreKey = false}) async {
     final userId = _userId;
     final session = Supabase.instance.client.auth.currentSession;
     if (userId == null || session == null) throw StateError('Du är inte inloggad.');
@@ -188,14 +188,35 @@ class GostRuntime {
 
   Future<void> confirmOutgoing(PeerVerificationProposal proposal) async {
     final messaging = _messaging;
-    if (messaging == null) throw StateError('Gost är inte ansluten.');
+    final session = Supabase.instance.client.auth.currentSession;
+    if (messaging == null || session == null) {
+      throw StateError('Gost är inte ansluten.');
+    }
     final remote = ProtocolAddress(name: proposal.peerId, deviceId: 1);
     final identity = PublicKey.deserialize(bytes: proposal.bundle.identityKey());
-    await stores.saveIdentity(remote, identity);
-    identity.dispose();
-    await messaging.establishSession(remote, proposal.bundle);
-    _proposals.remove(proposal.peerId);
-    proposal.dispose();
+    try {
+      await stores.saveIdentity(remote, identity);
+    } finally {
+      identity.dispose();
+    }
+
+    // Do not consume a one-time pre-key before the user has verified the
+    // safety number. Fetch a fresh bundle only after explicit approval.
+    final directory = _directory(session.accessToken);
+    PreKeyBundle? bundle;
+    try {
+      bundle = await directory.fetchBundle(proposal.peerId, claimPreKey: true);
+      if (base64Encode(bundle.identityKey()) !=
+          base64Encode(proposal.bundle.identityKey())) {
+        throw StateError('Kontaktens Signal-identitet ändrades under verifieringen. Börja om med ett nytt säkerhetsnummer.');
+      }
+      await messaging.establishSession(remote, bundle);
+    } finally {
+      bundle?.dispose();
+      directory.close();
+      _proposals.remove(proposal.peerId);
+      proposal.dispose();
+    }
   }
 
   Future<void> approveIncoming(PeerVerificationProposal proposal) async {
@@ -480,7 +501,9 @@ class SecureConversationStore {
         final pending = await pendingOutgoing(contactId);
         final messageId = envelope['id'];
         if (pending.any((item) =>
-            (item['envelope'] as Map?)?['id'] == messageId)) return;
+            (item['envelope'] as Map?)?['id'] == messageId)) {
+          return;
+        }
         pending.add({
           'envelope': envelope,
           'message': message,

@@ -44,6 +44,10 @@ jobs:
 
       - name: Set Android minimum SDK 24
         run: sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/' android/app/build.gradle.kts
+      - name: Keep SQLCipher classes in release builds
+        run: |
+          mkdir -p android/app
+          printf '%s\n' '-keep class net.sqlcipher.** { *; }' > android/app/proguard-rules.pro
 
       - name: Add Android internet permission
         run: sed -i '/<application/i\    <uses-permission android:name="android.permission.INTERNET" />' android/app/src/main/AndroidManifest.xml

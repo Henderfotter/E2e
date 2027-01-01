@@ -97,10 +97,11 @@ void main() {
     await migratedPreKeys.initialize(identityVault: migratedIdentity);
     expect(jsonEncode(migratedPreKeys.publicBundle), expectedPublicBundle);
     expect(await store.read(key: 'migration-check'), 'preserve-this-record');
-    expect(await store.readAll(), <String, String>{
-      'migration-check': 'preserve-this-record',
-      'conversation-record': 'ciphertext-only',
-    });
+    final migratedValues = await store.readAll();
+    expect(migratedValues['migration-check'], 'preserve-this-record');
+    expect(migratedValues['conversation-record'], 'ciphertext-only');
+    expect(migratedValues.containsKey('gost.signal.identity.v1'), isTrue);
+    expect(migratedValues.containsKey('gost.signal.prekeys.public.v1'), isTrue);
     await expectLater(
       store.transaction(() async {
         await store.write(key: 'ratchet-advance', value: 'not-committed');

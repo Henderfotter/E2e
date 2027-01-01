@@ -11,7 +11,7 @@ class DuressProfileStorageContext {
   static final DuressProfileStorageContext instance =
       DuressProfileStorageContext._();
 
-  ProfileScopedSecureStorage? _storage;
+  SqlCipherProfileStorage? _storage;
 
   bool get isActive => _storage != null;
 

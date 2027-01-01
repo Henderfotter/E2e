@@ -31,10 +31,10 @@ SELECT
   pg_catalog.encode(
     extensions.digest(
       pg_catalog.convert_to(
-        'gost-signal-identity-v1' || E'\\n' ||
-        d.user_id || E'\\n' ||
-        '1' || E'\\n' ||
-        d.identity_key || E'\\n',
+        'gost-signal-identity-v1' || E'\n' ||
+        d.user_id || E'\n' ||
+        '1' || E'\n' ||
+        d.identity_key || E'\n',
         'UTF8'
       ),
       'sha256'
@@ -115,10 +115,10 @@ BEGIN
     v_entry_hash := pg_catalog.encode(
       extensions.digest(
         pg_catalog.convert_to(
-          'gost-signal-identity-v1' || E'\\n' ||
-          p_user_id || E'\\n' ||
-          v_sequence::text || E'\\n' ||
-          v_identity || E'\\n' ||
+          'gost-signal-identity-v1' || E'\n' ||
+          p_user_id || E'\n' ||
+          v_sequence::text || E'\n' ||
+          v_identity || E'\n' ||
           v_previous_hash,
           'UTF8'
         ),

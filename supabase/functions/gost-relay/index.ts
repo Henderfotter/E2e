@@ -104,7 +104,7 @@ Deno.serve(async (req: Request) => {
       return reply(200, { published: true, one_time_prekeys: bundle.oneTimePreKeys.length });
     }
 
-    const historyMatch = path.match(/^\\/v1\\/devices\\/([^/]+)\\/identity-history$/);
+    const historyMatch = path.match(/^\/v1\/devices\/([^/]+)\/identity-history$/);
     if (req.method === "GET" && historyMatch) {
       const targetUserId = decodeURIComponent(historyMatch[1]);
       if (!validUuid(targetUserId)) return reply(400, { error: "Invalid target user." });

@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gost/features/chat/data/signal_operation_locks.dart';
-import 'package:libsignal/libsignal.dart';
 
 void main() {
   group('SignalOperationLocks', () {
@@ -13,18 +12,27 @@ void main() {
     });
 
     test('serializes operations for the same remote device', () async {
-      final address = ProtocolAddress(name: 'alice', deviceId: 1);
+      const remoteName = 'alice';
+      const deviceId = 1;
       final firstGate = Completer<void>();
       final events = <String>[];
 
-      final first = locks.synchronized(address, () async {
-        events.add('first-start');
-        await firstGate.future;
-        events.add('first-end');
-      });
-      final second = locks.synchronized(address, () async {
-        events.add('second-start');
-      });
+      final first = locks.synchronized(
+        remoteName: remoteName,
+        deviceId: deviceId,
+        operation: () async {
+          events.add('first-start');
+          await firstGate.future;
+          events.add('first-end');
+        },
+      );
+      final second = locks.synchronized(
+        remoteName: remoteName,
+        deviceId: deviceId,
+        operation: () async {
+          events.add('second-start');
+        },
+      );
 
       await Future<void>.delayed(Duration.zero);
       expect(events, ['first-start']);
@@ -36,17 +44,23 @@ void main() {
     });
 
     test('allows different remote devices to proceed concurrently', () async {
-      final firstAddress = ProtocolAddress(name: 'alice', deviceId: 1);
-      final secondAddress = ProtocolAddress(name: 'alice', deviceId: 2);
       final gate = Completer<void>();
       var secondStarted = false;
 
-      final first = locks.synchronized(firstAddress, () async {
-        await gate.future;
-      });
-      final second = locks.synchronized(secondAddress, () async {
-        secondStarted = true;
-      });
+      final first = locks.synchronized(
+        remoteName: 'alice',
+        deviceId: 1,
+        operation: () async {
+          await gate.future;
+        },
+      );
+      final second = locks.synchronized(
+        remoteName: 'alice',
+        deviceId: 2,
+        operation: () async {
+          secondStarted = true;
+        },
+      );
 
       await Future<void>.delayed(Duration.zero);
       expect(secondStarted, isTrue);
@@ -56,17 +70,23 @@ void main() {
     });
 
     test('does not collide when names contain separators', () async {
-      final firstAddress = ProtocolAddress(name: 'alice:1', deviceId: 2);
-      final secondAddress = ProtocolAddress(name: 'alice', deviceId: 1);
       final gate = Completer<void>();
       var secondStarted = false;
 
-      final first = locks.synchronized(firstAddress, () async {
-        await gate.future;
-      });
-      final second = locks.synchronized(secondAddress, () async {
-        secondStarted = true;
-      });
+      final first = locks.synchronized(
+        remoteName: 'alice:1',
+        deviceId: 2,
+        operation: () async {
+          await gate.future;
+        },
+      );
+      final second = locks.synchronized(
+        remoteName: 'alice',
+        deviceId: 1,
+        operation: () async {
+          secondStarted = true;
+        },
+      );
 
       await Future<void>.delayed(Duration.zero);
       expect(secondStarted, isTrue);

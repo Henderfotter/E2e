@@ -8,6 +8,7 @@ import 'signal_encrypted_database.dart';
 import 'signal_storage_keys.dart';
 import 'signal_rollback_guard.dart';
 import 'signal_protocol_service.dart';
+import 'signal_operation_locks.dart';
 import 'sqlcipher_signal_stores.dart';
 
 /// Open native, encrypted Signal storage in the app's private support folder.
@@ -16,13 +17,19 @@ import 'sqlcipher_signal_stores.dart';
 /// the database connection and must be closed when the app storage lifecycle
 /// ends. Web and desktop are intentionally unsupported by this first version.
 final class SignalStorageRuntime {
-  SignalStorageRuntime._(this.database, this.stores);
+  SignalStorageRuntime._(this.database, this.stores, this._operationLocks);
+
+  final SignalOperationLocks _operationLocks;
 
   final SignalEncryptedDatabase database;
   final SqlCipherSignalStores stores;
 
   SignalProtocolService protocol(ProtocolAddress localAddress) =>
-      SignalProtocolService(localAddress: localAddress, stores: stores);
+      SignalProtocolService(
+        localAddress: localAddress,
+        stores: stores,
+        operationLocks: _operationLocks,
+      );
 
   static Future<SignalStorageRuntime> open({
     SignalKeyVault? keyVault,
@@ -45,6 +52,7 @@ final class SignalStorageRuntime {
     return SignalStorageRuntime._(
       database,
       SqlCipherSignalStores(database),
+      SignalOperationLocks(),
     );
   }
 

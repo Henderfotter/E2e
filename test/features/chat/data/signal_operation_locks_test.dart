@@ -43,7 +43,7 @@ void main() {
       expect(events, ['first-start', 'first-end', 'second-start']);
     });
 
-    test('allows different remote devices to proceed concurrently', () async {
+    test('serializes different remote devices on the shared database', () async {
       final gate = Completer<void>();
       var secondStarted = false;
 
@@ -63,13 +63,13 @@ void main() {
       );
 
       await Future<void>.delayed(Duration.zero);
-      expect(secondStarted, isTrue);
+      expect(secondStarted, isFalse);
 
       gate.complete();
       await Future.wait([first, second]);
     });
 
-    test('does not collide when names contain separators', () async {
+    test('still serializes distinct address keys that contain separators', () async {
       final gate = Completer<void>();
       var secondStarted = false;
 
@@ -89,13 +89,13 @@ void main() {
       );
 
       await Future<void>.delayed(Duration.zero);
-      expect(secondStarted, isTrue);
+      expect(secondStarted, isFalse);
 
       gate.complete();
       await Future.wait([first, second]);
     });
 
-    test('releases the device lock when an operation throws', () async {
+    test('releases the global operation lock when an operation throws', () async {
       await expectLater(
         locks.synchronized<void>(
           remoteName: 'alice',

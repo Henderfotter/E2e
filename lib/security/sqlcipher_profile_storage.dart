@@ -4,7 +4,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:cryptography/cryptography.dart';
+import 'package:cryptography/cryptography.dart' hide PublicKey;
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:libsignal/libsignal.dart';
@@ -345,7 +345,7 @@ class SqlCipherProfileStorage implements TransactionalGostKeyValueStore {
         final migrated = <String, String>{
           for (final row in rows) row['key'] as String: row['value'] as String,
         };
-        final expected = legacyValuesForValidation!;
+        final expected = legacyValuesForValidation;
         if (migrated.length != expected.length ||
             expected.entries.any((entry) => migrated[entry.key] != entry.value)) {
           throw StateError('SQLCipher migration did not preserve every profile record.');

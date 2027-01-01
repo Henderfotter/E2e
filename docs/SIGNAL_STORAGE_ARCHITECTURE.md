@@ -7,9 +7,11 @@
 
 The branch now pins `sqlite3` 3.9.5 and `flutter_secure_storage` 11.2.0 in `pubspec.yaml` and enables the sqlite3 SQLCipher 4 native-asset hook. CI was moved from Flutter 3.38.4 to Flutter 3.50.4 after the former toolchain's pinned `meta` version made sqlite3 3.9.5 (which requires `hooks` 2.2 / `record_use` 1.x) impossible to resolve. It also contains `SignalStorageKeyProvider`, which provisions independent 32-byte database and record-sealing keys through `flutter_secure_storage`. Android uses Keystore-backed RSA-OAEP key wrapping with AES-GCM data encryption (compatible with the app's API 24 floor); iOS uses a non-synchronizable `first_unlock_this_device` Keychain item.
 
+The branch also contains `SignalRollbackGuard` and a small native plugin: Android stores the marker under `Context.noBackupFilesDir` with a synced temporary write and atomic rename; iOS stores it as a non-synchronizable Keychain item with `AfterFirstUnlockThisDeviceOnly`. Startup refuses an existing database if this marker is missing or malformed. This catches restores that omit platform-excluded marker storage; it does not detect arbitrary same-device snapshots that restore the database while retaining the marker. Detecting those requires a monotonic marker update protocol tied to every committed ratchet operation.
+
 The branch also contains `SignalEncryptedDatabase`: it applies the SQLCipher key before schema access, checks `PRAGMA cipher_version`, authenticates the key by reading the schema, sets WAL plus `synchronous=FULL`, and encrypts every record and metadata value with libsignal AES-256-GCM-SIV. Record AAD binds the ciphertext to its store and exact key. It has a zone-scoped transaction runner and a durable Kyber replay-tuple table. The six adapter classes are now present in `sqlcipher_signal_stores.dart`, including one-time versus last-resort Kyber handling.
 
-The key provider deliberately fails closed if either key is missing or malformed, rather than silently generating replacement keys. Unit tests cover provisioning, repeat reads, partial provisioning, and malformed values. The database and six adapters are implemented as a first pass, but CI/device validation is still pending. The async-zone transaction bridge across libsignal's Rust callback boundary has not yet been verified on-device, and the non-backed-up rollback marker is not implemented. Do not use this as production Signal storage until those gates pass.
+The key provider deliberately fails closed if either key is missing or malformed, rather than silently generating replacement keys. Unit tests cover provisioning, repeat reads, partial provisioning, and malformed values. The database and six adapters are implemented as a first pass, but CI/device validation is still pending. The async-zone transaction bridge across libsignal's Rust callback boundary has not yet been verified on-device, and same-device snapshot rollback detection still needs a monotonic marker protocol. Do not use this as production Signal storage until those gates pass.
 
 ## Why the upstream example is not production storage
 
@@ -73,7 +75,7 @@ The complete `SessionBuilder` / `SessionCipher` operation must be serialized per
 - [ ] Prove SQLCipher is the library actually loaded on Android and iOS; assert that a wrong key cannot open the database.
 - [ ] Prove encrypted database and sealed record blobs contain no plaintext serialized Signal material.
 - [ ] Prove the platform key is not stored in ordinary preferences/files and cannot be restored onto a different device.
-- [ ] Select and test a real non-backed-up rollback-marker implementation on both platforms; include Android backup/data-extraction rules.
+- [ ] Add a monotonic non-backed-up marker update protocol to detect same-device database snapshots, and validate backup/restore behaviour on Android and iOS.
 - [ ] Demonstrate one durable transaction across the six callback adapters, including injected write/commit failures.
 - [ ] Demonstrate restart/reopen and ratchet continuation for every store.
 - [ ] Test one-time EC and Kyber consumption, last-resort Kyber replay rejection, identity-change rejection, and concurrent same-address operations.

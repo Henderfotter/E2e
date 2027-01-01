@@ -67,7 +67,11 @@ class SignalIdentityVault {
     if (encoded != null && savedRegistration != null) {
       try {
         _identity = IdentityKeyPair.deserialize(bytes: base64Decode(encoded));
-        _registrationId = int.parse(savedRegistration);
+        final registrationId = int.parse(savedRegistration);
+        if (registrationId < 1 || registrationId > 16380) {
+          throw StateError('The saved Signal registration ID is invalid.');
+        }
+        _registrationId = registrationId;
         return;
       } catch (_) {
         throw StateError('The saved Signal identity is unreadable. Recovery is required.');

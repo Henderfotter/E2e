@@ -140,6 +140,7 @@ void main() {
       addTearDown(() => directory.delete(recursive: true));
       final path = '${directory.path}/signal.db';
       final database = SignalEncryptedDatabase.open(path: path, keys: keys);
+      addTearDown(database.close);
       const plaintext = 'GOST_KNOWN_PLAINTEXT_FIXTURE_8f71b2';
       await database.putRecord(
         store: 'sessions',
@@ -154,7 +155,6 @@ void main() {
         }
       }
       expect(contents.toString(), isNot(contains(plaintext)));
-      await database.close();
     });
 
     test('a wrong database key cannot reopen an existing database', () async {

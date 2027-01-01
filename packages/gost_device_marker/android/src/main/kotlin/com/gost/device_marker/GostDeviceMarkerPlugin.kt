@@ -1,6 +1,7 @@
 package com.gost.device_marker
 
 import android.content.Context
+import android.system.Os
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -39,11 +40,16 @@ class GostDeviceMarkerPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                         output.write(value.toByteArray(Charsets.UTF_8))
                         output.fd.sync()
                     }
-                    if (marker.exists() && !marker.delete()) {
-                        throw IllegalStateException("Could not replace marker file.")
-                    }
-                    if (!temporary.renameTo(marker)) {
-                        throw IllegalStateException("Could not atomically install marker file.")
+                    Os.rename(temporary.absolutePath, marker.absolutePath)
+                    val directoryFd = Os.open(
+                        appContext.noBackupFilesDir.absolutePath,
+                        android.system.OsConstants.O_RDONLY,
+                        0
+                    )
+                    try {
+                        Os.fsync(directoryFd)
+                    } finally {
+                        Os.close(directoryFd)
                     }
                     result.success(null)
                 } catch (error: Exception) {

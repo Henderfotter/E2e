@@ -219,7 +219,10 @@ class SqlCipherProfileStorage implements TransactionalGostKeyValueStore {
     if (existing != null) return existing;
     final opening = _openAndValidate();
     _databaseFuture = opening;
-    return opening;
+    return opening.catchError((Object error, StackTrace stack) {
+      if (identical(_databaseFuture, opening)) _databaseFuture = null;
+      Error.throwWithStackTrace(error, stack);
+    });
   }
 
   Future<void> _configure(Database db) async {

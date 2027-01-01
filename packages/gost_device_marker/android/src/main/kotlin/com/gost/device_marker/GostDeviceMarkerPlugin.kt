@@ -30,8 +30,8 @@ class GostDeviceMarkerPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             }
             "writeMarker" -> {
                 val value = call.argument<String>("value")
-                if (value == null || !value.matches(Regex("[A-Za-z0-9_-]{43}"))) {
-                    result.error("invalid_marker", "Expected a 32-byte base64url marker.", null)
+                if (value == null || !value.matches(Regex("[PA]:[A-Za-z0-9_-]{43}"))) {
+                    result.error("invalid_marker", "Expected a provisioning/active prefix and 32-byte base64url marker.", null)
                     return
                 }
                 try {

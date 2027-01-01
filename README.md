@@ -15,7 +15,7 @@ Gost is a privacy-focused chat app being rebuilt with Flutter and Supabase.
 - The chat list and conversation screen still use local demo data.
 - A typed, authenticated Flutter transport client now models the relay's public Signal bundle, encrypted message envelope, inbox, and acknowledgement endpoints. Contract-level serialization tests cover the public bundle and envelope formats.
 - The transport client is not yet wired into the screens or a Signal implementation. The Flutter app does not yet generate/persist Signal identity and prekeys, establish Signal sessions, or encrypt/decrypt messages.
-- The `gost-relay` Edge Function already exposes authenticated endpoints for key bundles and encrypted message envelopes, but the Flutter client is not yet integrated with those endpoints.
+- The Flutter transport now calls the authenticated `gost-relay` subroutes directly over HTTPS using the current Supabase session. It supports public Signal bundle publication/retrieval, ciphertext inbox/send, and acknowledgement. This is transport only; it is not wired into the screens or a Signal implementation.
 - Production end-to-end encryption, secure local key storage, multi-device recovery, and interoperability/security testing remain outstanding.
 
 ## Security status

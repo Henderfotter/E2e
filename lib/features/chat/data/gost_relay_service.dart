@@ -152,7 +152,7 @@ class GostRelayService {
     String targetUserId, {
     bool claimOneTimePreKey = true,
   }) async {
-    _userId;
+    _requireAuthenticated();
     final data = await _invoke(
       '/v1/devices/$targetUserId/bundle',
       method: HttpMethod.get,
@@ -189,7 +189,7 @@ class GostRelayService {
     required String ciphertext,
     required DateTime createdAt,
   }) async {
-    _userId;
+    _requireAuthenticated();
     if (ciphertext.isEmpty) {
       throw const GostRelayException('Det krypterade meddelandet är tomt.');
     }
@@ -206,7 +206,7 @@ class GostRelayService {
   }
 
   Future<void> acknowledge(String messageId) async {
-    _userId;
+    _requireAuthenticated();
     await _invoke(
       '/v1/messages/$messageId',
       method: HttpMethod.delete,

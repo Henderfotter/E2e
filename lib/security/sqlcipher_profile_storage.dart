@@ -469,19 +469,22 @@ class SqlCipherProfileStorage implements TransactionalGostKeyValueStore {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
-    await _tail;
-    final future = _databaseFuture;
-    if (future != null) {
-      final database = await future;
-      await database.close();
+    try {
+      await _tail;
+      final future = _databaseFuture;
+      if (future != null) {
+        final database = await future;
+        await database.close();
+      }
+    } finally {
+      _profileKey.fillRange(0, _profileKey.length, 0);
     }
-    _profileKey.fillRange(0, _profileKey.length, 0);
   }
 
   @override
   void dispose() {
     if (_closed) return;
-    unawaited(close());
+    unawaited(close().catchError((_) {}));
   }
 }
 

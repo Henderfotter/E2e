@@ -44,6 +44,16 @@ class SignalPreKeyManager {
 
   Future<void> initialize({required SignalIdentityVault identityVault}) async {
     if (_publicBundle != null) return;
+    try {
+      await runGostTransaction(_storage, () => _initialize(identityVault: identityVault));
+    } catch (_) {
+      _publicBundle = null;
+      rethrow;
+    }
+  }
+
+  Future<void> _initialize({required SignalIdentityVault identityVault}) async {
+    if (_publicBundle != null) return;
 
     final existing = await _storage.read(key: _manifestKey);
     if (existing != null) {
@@ -219,6 +229,17 @@ class SignalPreKeyManager {
   /// IDs advance beyond every ID in the snapshot so a previously published
   /// pre-key can never be reused on the replacement device.
   Future<void> rotateAfterRestore({
+    required SignalIdentityVault identityVault,
+  }) async {
+    try {
+      await runGostTransaction(_storage, () => _rotateAfterRestore(identityVault: identityVault));
+    } catch (_) {
+      _publicBundle = null;
+      rethrow;
+    }
+  }
+
+  Future<void> _rotateAfterRestore({
     required SignalIdentityVault identityVault,
   }) async {
     final raw = await _storage.read(key: _manifestKey);

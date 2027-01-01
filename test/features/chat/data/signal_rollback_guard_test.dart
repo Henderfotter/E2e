@@ -31,6 +31,16 @@ void main() {
       final guard = SignalRollbackGuard(_MemoryMarkerStore()..value = 'bad');
 
       await expectLater(
+        guard.verifyOrCreate(databaseExists: true),
+        throwsA(isA<SignalRollbackException>()),
+      );
+    });
+
+    test('refuses a missing database when a marker remains', () async {
+      final guard = SignalRollbackGuard(
+        _MemoryMarkerStore()..value = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+      );
+      await expectLater(
         guard.verifyOrCreate(databaseExists: false),
         throwsA(isA<SignalRollbackException>()),
       );

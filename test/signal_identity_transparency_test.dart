@@ -10,8 +10,8 @@ Future<String> _hash(
   String identityKey,
   String previousHash,
 ) async {
-  final canonical = 'gost-signal-identity-v1\\n$userId\\n$sequence\\n'
-      '$identityKey\\n$previousHash';
+  final canonical = 'gost-signal-identity-v1\n$userId\n$sequence\n'
+      '$identityKey\n$previousHash';
   final digest = await Sha256().hash(utf8.encode(canonical));
   return digest.bytes
       .map((byte) => byte.toRadixString(16).padLeft(2, '0'))

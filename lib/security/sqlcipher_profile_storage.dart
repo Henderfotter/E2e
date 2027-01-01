@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter/services.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import 'gost_key_value_store.dart';
@@ -26,6 +27,7 @@ class SqlCipherProfileStorage implements TransactionalGostKeyValueStore {
   static const _schemaVersion = 1;
   static const _aadPrefix = 'gost/sqlcipher-db-key/v1/';
   static const _transactionZoneKey = Object();
+  static const _deviceChannel = MethodChannel('duress/device');
 
   final Uint8List _profileKey;
   final String blobName;

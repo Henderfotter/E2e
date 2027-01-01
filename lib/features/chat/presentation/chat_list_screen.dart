@@ -120,7 +120,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                   : ListView.separated(
                       padding: const EdgeInsets.fromLTRB(14, 0, 14, 18),
                       itemCount: visible.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 5),
+                      separatorBuilder: (_, _) => const SizedBox(height: 5),
                       itemBuilder: (context, index) {
                         final chat = visible[index];
                         return _ChatTile(chat: chat, onTap: () => Navigator.of(context).push(

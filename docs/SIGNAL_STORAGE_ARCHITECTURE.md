@@ -1,6 +1,6 @@
 # Signal storage architecture decision record
 
-**Status:** partially implemented foundation; not security-approved and not ready for Signal records.  
+**Status:** six encrypted stores and a host-tested Signal protocol service are implemented; not security-approved and not production-ready.  
 **Scope:** Android and iOS first. Other Flutter targets need a separate threat model.
 
 ## Implemented foundation (not a completed store)
@@ -9,9 +9,9 @@ The branch now pins `sqlite3` 3.9.5 and `flutter_secure_storage` 11.2.0 in `pubs
 
 The branch also contains `SignalRollbackGuard` and a small native plugin: Android stores the marker under `Context.noBackupFilesDir` with a synced temporary write and atomic rename; iOS stores it as a non-synchronizable Keychain item with `AfterFirstUnlockThisDeviceOnly`. Startup refuses if the database exists without its marker, if the marker is malformed, or if the marker exists but the database has disappeared. This catches restores that omit platform-excluded marker storage and unexpected database loss; it does not detect arbitrary same-device snapshots that restore the database while retaining the marker. Detecting those requires a monotonic marker update protocol tied to every committed ratchet operation.
 
-The branch also contains `SignalEncryptedDatabase`: it applies the SQLCipher key before schema access, checks `PRAGMA cipher_version`, authenticates the key by reading the schema, sets WAL plus `synchronous=FULL`, and encrypts every record and metadata value with libsignal AES-256-GCM-SIV. Record AAD binds the ciphertext to its store and exact key. It has a zone-scoped transaction runner and a durable Kyber replay-tuple table. The six adapter classes are now present in `sqlcipher_signal_stores.dart`, including one-time versus last-resort Kyber handling.
+The branch also contains `SignalEncryptedDatabase`: it applies the SQLCipher key before schema access, checks `PRAGMA cipher_version`, authenticates the key by reading the schema, sets WAL plus `synchronous=FULL`, and encrypts every record and metadata value with libsignal AES-256-GCM-SIV. Record AAD binds the ciphertext to its store and exact key. It has a connection-scoped active-transaction runner (not Dart Zone propagation) and a durable Kyber replay-tuple table. The six adapter classes are now present in `sqlcipher_signal_stores.dart`, including one-time versus last-resort Kyber handling.
 
-The key provider deliberately fails closed if either key is missing or malformed, rather than silently generating replacement keys. Unit tests cover provisioning, repeat reads, partial provisioning, and malformed values. The database and six adapters are implemented as a first pass, but CI/device validation is still pending. The connection-scoped callback transaction bridge has passed the host native two-client test but still needs Android/iOS device validation, and same-device snapshot rollback detection still needs a monotonic marker protocol. Do not use this as production Signal storage until those gates pass.
+The key provider deliberately fails closed if either key is missing or malformed, rather than silently generating replacement keys. Unit tests cover provisioning, repeat reads, partial provisioning, and malformed values. The database and six adapters are implemented and host tests cover store semantics, rollback, wrong keys, plaintext fixture absence, file-backed reopen, and a two-client libsignal round trip. Android/iOS build and device validation are still pending. The connection-scoped callback transaction bridge has passed the host native two-client test but still needs Android/iOS device validation, and same-device snapshot rollback detection still needs a monotonic marker protocol. Do not use this as production Signal storage until those gates pass.
 
 ## Why the upstream example is not production storage
 
@@ -45,7 +45,7 @@ The following stack is now present in the branch; the platform build and securit
 
 The package metadata reviewed lists sqlite3 3.9.5 and flutter_secure_storage 11.2.0. Flutter 3.38.4 could not resolve sqlite3 3.9.5 because its pinned `meta` conflicted with the native hooks dependency; CI was upgraded to Flutter 3.50.4 and the new dependency resolution/build is under validation.
 
-A no-backup directory plugin (`path_manager`) was inspected as a possible rollback-marker helper, but is not selected yet. Android still requires explicit backup/data-extraction XML rules for the no-backup subdirectory, and the plugin's native FFI/JNI implementation needs an independent source and build review. Do not treat the marker requirement as solved by selecting a package.
+The branch uses a small first-party native marker plugin: Android writes under `Context.noBackupFilesDir` with file and directory fsync plus atomic rename; iOS uses a non-synchronizable Keychain item with `AfterFirstUnlockThisDeviceOnly`. Startup fails closed if marker/database presence is inconsistent. Same-device snapshots restoring both DB and marker still require a monotonic marker protocol.
 
 ## Required rollback marker
 
@@ -54,7 +54,7 @@ Encrypted storage does not detect a restored backup or snapshot. The database mu
 - Android: marker in the app's `no_backup` directory, separate from the encrypted database.
 - iOS: marker in a Keychain item whose accessibility is `ThisDeviceOnly`.
 
-If the marker is missing, mismatched, or cannot be read, the client must not resume the old ratchet state. It must fail closed and establish fresh sessions after an explicit recovery/reset flow. A supported, maintained way to access Android `no_backup` and to manage iOS backup exclusion still needs to be selected and verified; do not substitute the ordinary application-support directory.
+If the marker is missing, mismatched, or cannot be read, the client must not resume the old ratchet state. It must fail closed and establish fresh sessions after an explicit recovery/reset flow. The native plugin is implemented, but its Android/iOS builds and on-device backup/restore behaviour still need verification.
 
 ## Signal-specific data and behaviour
 
@@ -67,21 +67,21 @@ All six v9.1.1 stores are required:
 5. `KyberPreKeyStore`: remember whether a key is one-time or last-resort. One-time keys must stop being served after use. Persist the full replay-detection tuple `(kyberPreKeyId, signedPreKeyId, baseKey)` for last-resort agreements; return `false` for an already-seen agreement rather than throwing across the Rust callback boundary.
 6. `SenderKeyStore`: serialized group sender-key records are secret ratchet state and receive the same encryption, durability, and transaction guarantees.
 
-The complete `SessionBuilder` / `SessionCipher` operation must be serialized per remote `ProtocolAddress`. Store-level locks are insufficient. Identity mismatch handling must branch on `LibSignalErrorCode.untrustedIdentity`, preserve the old trusted key, and require explicit user verification before changing it.
+The complete `SessionBuilder` / `SessionCipher` operation must be serialized. Current shared SQLite connection transactions require a global lock across remote addresses; store-level locks are insufficient. Identity mismatch handling must branch on `LibSignalErrorCode.untrustedIdentity`, preserve the old trusted key, and require explicit user verification before changing it.
 
-## Blocking validation gates before implementation
+## Remaining validation gates before production use
 
-- [ ] Resolve sqlite3 3.9.x/SQLCipher hook and flutter_secure_storage versions with the project's actual Flutter stable toolchain.
+- [x] Resolve sqlite3 3.9.x/SQLCipher hook and flutter_secure_storage versions with Flutter 3.50.4; CI dependency resolution and host tests pass.
 - [ ] Prove SQLCipher is the library actually loaded on Android and iOS; assert that a wrong key cannot open the database.
 - [ ] Prove encrypted database and sealed record blobs contain no plaintext serialized Signal material.
 - [ ] Prove the platform key is not stored in ordinary preferences/files and cannot be restored onto a different device.
 - [ ] Add a monotonic non-backed-up marker update protocol to detect same-device database snapshots, and validate backup/restore behaviour on Android and iOS.
-- [ ] Demonstrate one durable transaction across the six callback adapters, including injected write/commit failures.
+- [ ] Extend failure-injection to prove no ciphertext/plaintext is released when a durable commit fails; the host two-client test currently verifies the Rust callback transaction path.
 - [ ] Demonstrate restart/reopen and ratchet continuation for every store.
 - [ ] Test one-time EC and Kyber consumption, last-resort Kyber replay rejection, identity-change rejection, and concurrent same-address operations.
-- [ ] Verify Android and iOS native builds. CI currently builds Android only; an iOS build/test lane is still needed.
+- [ ] Verify Android and iOS native builds and on-device storage, Keychain/Keystore, backup/restore, and crash recovery. Android JVM target mismatch was corrected and is being rechecked; iOS workflow is queued.
 
-Until every relevant gate is satisfied, no Signal session service is wired to the relay and no E2E claim is made.
+`SignalProtocolService` now exists but is not yet wired into the chat UI or relay lifecycle. Until the remaining gates pass, no production E2E claim is made.
 
 ## Sources reviewed
 

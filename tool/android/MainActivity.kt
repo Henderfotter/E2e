@@ -26,6 +26,18 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 try {
                     when (call.method) {
+                        "signalDatabasePath" -> {
+                            val fileName = call.argument<String>("fileName")
+                                ?: throw IllegalArgumentException("Missing database filename")
+                            if (!Regex("^gost_profile_[a-f0-9]{64}\\.db$").matches(fileName)) {
+                                throw IllegalArgumentException("Invalid database filename")
+                            }
+                            val directory = File(noBackupFilesDir, "signal")
+                            if (!directory.exists() && !directory.mkdirs()) {
+                                throw IllegalStateException("Could not create protected database directory")
+                            }
+                            result.success(File(directory, fileName).absolutePath)
+                        }
                         "vaultPath" -> {
                             val directory = File(noBackupFilesDir, "s")
                             if (!directory.exists() && !directory.mkdirs()) {

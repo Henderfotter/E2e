@@ -182,7 +182,7 @@ class GostRelayService {
     }
     final data = await _invoke(
       '/v1/messages/inbox',
-      method: HttpMethod.get,
+      method: 'GET',
       queryParameters: {'recipient_id': userId, 'limit': limit.toString()},
     );
     final rows = data['messages'];

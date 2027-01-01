@@ -13,8 +13,15 @@ void main() {
       await guard.verifyOrCreate(databaseExists: false);
 
       expect(store.value, isNotNull);
-      expect(store.value, hasLength(43));
+      expect(store.value, hasLength(45));
+      expect(store.value, startsWith('P:'));
       await guard.verifyOrCreate(databaseExists: true);
+      await guard.markActive(databaseExists: true);
+      expect(store.value, startsWith('A:'));
+      await expectLater(
+        guard.verifyOrCreate(databaseExists: false),
+        throwsA(isA<SignalRollbackException>()),
+      );
     });
 
     test('refuses to open an existing database if marker is missing',
@@ -38,12 +45,24 @@ void main() {
 
     test('refuses a missing database when a marker remains', () async {
       final guard = SignalRollbackGuard(
-        _MemoryMarkerStore()..value = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+        _MemoryMarkerStore()..value = 'A:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
       );
       await expectLater(
         guard.verifyOrCreate(databaseExists: false),
         throwsA(isA<SignalRollbackException>()),
       );
+    });
+
+    test('resumes an interrupted provisioning marker before database creation',
+        () async {
+      final store = _MemoryMarkerStore()
+        ..value = 'P:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+      final guard = SignalRollbackGuard(store);
+
+      await guard.verifyOrCreate(databaseExists: false);
+      await guard.markActive(databaseExists: true);
+
+      expect(store.value, 'A:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA');
     });
 
     test('verifies marker write by reading it back', () async {

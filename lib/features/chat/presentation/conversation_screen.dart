@@ -16,6 +16,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
   final _scroll = ScrollController();
   List<Map<String, dynamic>> _messages = [];
   bool _loading = true;
+  bool _refreshing = false;
+  bool _refreshQueued = false;
   bool _sending = false;
   bool _verifying = false;
   bool _verified = false;
@@ -89,7 +91,14 @@ class _ConversationScreenState extends State<ConversationScreen> {
   }
 
   Future<void> _refresh() async {
+    // The timer, manual refresh and post-send refresh can overlap. Serialize
+    // inbox processing so one ciphertext/pre-key is never handled twice.
     if (_verifying) return;
+    if (_refreshing) {
+      _refreshQueued = true;
+      return;
+    }
+    _refreshing = true;
     try {
       final proposals = await GostRuntime.instance.receive();
       for (final proposal in proposals) {
@@ -115,6 +124,12 @@ class _ConversationScreenState extends State<ConversationScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() { _loading = false; _error = error.toString(); });
+    } finally {
+      _refreshing = false;
+      if (_refreshQueued && mounted) {
+        _refreshQueued = false;
+        unawaited(_refresh());
+      }
     }
   }
 
@@ -123,16 +138,26 @@ class _ConversationScreenState extends State<ConversationScreen> {
     if (text.isEmpty || _sending) return;
     setState(() { _sending = true; _error = null; });
     try {
+      late final bool delivered;
       try {
-        await GostRuntime.instance.send(widget.contactId, text);
+        delivered = await GostRuntime.instance.send(widget.contactId, text);
       } on PeerVerificationRequired catch (verification) {
         final accepted = await _confirmPeer(verification.proposal, outgoing: true);
         if (!accepted) {
           throw StateError('Säkerhetsnumret verifierades inte. Inget meddelande skickades.');
         }
-        await GostRuntime.instance.send(widget.contactId, text);
+        delivered = await GostRuntime.instance.send(widget.contactId, text);
       }
       _controller.clear();
+      final saved = await GostRuntime.instance.messages(widget.contactId);
+      if (mounted) setState(() => _messages = saved);
+      if (!delivered && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Meddelandet är krypterat och sparat på enheten. Det skickas automatiskt när reläanslutningen återkommer.'),
+          ),
+        );
+      }
       await _refresh();
     } catch (error) {
       if (mounted) {
@@ -203,6 +228,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
                   Text(message['text'] as String),
                   const SizedBox(height: 4),
                   Text(_time(message['createdAt']), style: const TextStyle(color: Colors.white60, fontSize: 10)),
+                  if (message['deliveryState'] == 'pending') ...[
+                    const SizedBox(height: 2),
+                    const Text('Väntar på reläanslutning',
+                      style: TextStyle(color: Colors.white60, fontSize: 9)),
+                  ],
                 ]),
               ),
             );

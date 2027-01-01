@@ -6,8 +6,8 @@ import 'package:libsignal/libsignal.dart';
 import 'signal_identity_vault.dart';
 import 'gost_key_value_store.dart';
 
-/// Creates and persists the local public-key material needed for a future
-/// authenticated Signal pre-key directory.
+/// Creates and persists the local public-key material for authenticated
+/// Signal pre-key publication.
 ///
 /// Private serialized records are kept only in the active encrypted vault profile store.
 /// This class does not create sessions or encrypt/decrypt chat messages.
@@ -32,8 +32,7 @@ class SignalPreKeyManager {
 
   bool get isReady => _publicBundle != null;
 
-  /// Contains only public material. Safe to pass to a future authenticated
-  /// directory after account/device authentication has been implemented.
+  /// Contains only public material. Callers publish it after device/account authentication.
   Map<String, dynamic> get publicBundle {
     final bundle = _publicBundle;
     if (bundle == null) {
@@ -43,6 +42,16 @@ class SignalPreKeyManager {
   }
 
   Future<void> initialize({required SignalIdentityVault identityVault}) async {
+    if (_publicBundle != null) return;
+    try {
+      await runGostTransaction(_storage, () => _initialize(identityVault: identityVault));
+    } catch (_) {
+      _publicBundle = null;
+      rethrow;
+    }
+  }
+
+  Future<void> _initialize({required SignalIdentityVault identityVault}) async {
     if (_publicBundle != null) return;
 
     final existing = await _storage.read(key: _manifestKey);
@@ -111,18 +120,112 @@ class SignalPreKeyManager {
               throw StateError('Saved one-time pre-key public material is invalid.');
             }
           }
-          final allowedIds = manifestIds.toSet();
+          final manifestIdSet = manifestIds.toSet();
           if (manifestIds.length != poolSize ||
-              allowedIds.length != poolSize ||
+              manifestIdSet.length != poolSize ||
               manifestIds.any((id) => id < 1)) {
             throw StateError('Saved one-time pre-key IDs are invalid.');
           }
+
+          // Keep unconsumed keys and replace consumed IDs with fresh IDs
+          // above the largest ID ever published in this manifest.
+          final retainedEntries = <Map<String, dynamic>>[];
+          for (final item in oneTimeEntries.whereType<Map>()) {
+            final id = item['id'] as int;
+            final encodedRecord = await _storage.read(
+              key: '$_oneTimePreKeyPrefix$id',
+            );
+            if (encodedRecord == null) continue;
+            final record = PreKeyRecord.deserialize(
+              bytes: base64Decode(encodedRecord),
+            );
+            try {
+              if (record.id() != id ||
+                  base64Encode(record.publicKey()) != item['publicKey']) {
+                throw StateError('A saved one-time pre-key does not match its public manifest.');
+              }
+            } finally {
+              record.dispose();
+            }
+            retainedEntries.add(Map<String, dynamic>.from(item));
+          }
+          final missingCount = poolSize - retainedEntries.length;
+          if (missingCount > 0) {
+            final maxPublishedId = manifestIds.reduce((a, b) => a > b ? a : b);
+            final replacementIds = nextPreKeyIds(
+              startId: maxPublishedId + 1,
+              count: missingCount,
+            );
+            for (final id in replacementIds) {
+              final privateKey = PrivateKey.generate();
+              final publicKey = privateKey.getPublicKey();
+              final record = PreKeyRecord(
+                id: id,
+                publicKey: publicKey,
+                privateKey: privateKey,
+              );
+              await _storage.write(
+                key: '$_oneTimePreKeyPrefix$id',
+                value: base64Encode(record.serialize()),
+              );
+              retainedEntries.add(<String, dynamic>{
+                'id': id,
+                'publicKey': base64Encode(publicKey.serialize()),
+              });
+            }
+          }
+          final updatedBundle = Map<String, dynamic>.from(decoded)
+            ..['oneTimePreKeys'] = retainedEntries;
+          if (missingCount > 0) {
+            await _storage.write(
+              key: _manifestKey,
+              value: jsonEncode(updatedBundle),
+            );
+          }
+          final allowedIds = retainedEntries
+              .map((item) => item['id'] as int)
+              .toSet();
+
+          final parsedSigned = SignedPreKeyRecord.deserialize(
+            bytes: base64Decode(signedRecord),
+          );
+          try {
+            if (parsedSigned.id() != signedId ||
+                base64Encode(parsedSigned.publicKey()) !=
+                    signedMeta['publicKey'] ||
+                base64Encode(parsedSigned.signature()) !=
+                    signedMeta['signature']) {
+              throw StateError('The saved signed pre-key does not match its public manifest.');
+            }
+          } finally {
+            parsedSigned.dispose();
+          }
+          final parsedKyber = KyberPreKeyRecord.deserialize(
+            bytes: base64Decode(kyberRecord),
+          );
+          try {
+            final kyberPublic = parsedKyber.getPublicKey();
+            try {
+              if (parsedKyber.id() != kyberId ||
+                  base64Encode(kyberPublic.serialize()) !=
+                      kyberMeta['publicKey'] ||
+                  base64Encode(parsedKyber.signature()) !=
+                      kyberMeta['signature']) {
+                throw StateError('The saved Kyber pre-key does not match its public manifest.');
+              }
+            } finally {
+              kyberPublic.dispose();
+            }
+          } finally {
+            parsedKyber.dispose();
+          }
+
           await _cleanupOldPreKeys(
             allowedOneTimeIds: allowedIds,
             signedId: signedId,
             kyberId: kyberId,
           );
-          _publicBundle = decoded;
+          _publicBundle = updatedBundle;
           return;
         }
         throw StateError('Saved Signal pre-key material is incomplete. Recovery is required.');
@@ -219,6 +322,17 @@ class SignalPreKeyManager {
   /// IDs advance beyond every ID in the snapshot so a previously published
   /// pre-key can never be reused on the replacement device.
   Future<void> rotateAfterRestore({
+    required SignalIdentityVault identityVault,
+  }) async {
+    try {
+      await runGostTransaction(_storage, () => _rotateAfterRestore(identityVault: identityVault));
+    } catch (_) {
+      _publicBundle = null;
+      rethrow;
+    }
+  }
+
+  Future<void> _rotateAfterRestore({
     required SignalIdentityVault identityVault,
   }) async {
     final raw = await _storage.read(key: _manifestKey);

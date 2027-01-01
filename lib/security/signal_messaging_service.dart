@@ -5,12 +5,14 @@ import 'dart:typed_data';
 import 'package:libsignal/libsignal.dart';
 
 import 'secure_signal_stores.dart';
+import 'gost_key_value_store.dart';
 
 /// Owns the PQXDH session setup and Double Ratchet operations for one device.
 ///
 /// Callers must send only [encodeEnvelope] output through the relay. The relay
-/// must never receive plaintext. Calls are serialized per remote protocol
-/// address to prevent a Double Ratchet state rewind under concurrent sends.
+/// must never receive plaintext. Calls are serialized across the complete local
+/// Signal account, including across runtime reinitialization, because sessions,
+/// identity records and pre-key consumption share local store state.
 class SignalMessagingService {
   SignalMessagingService({
     required this.localAddress,
@@ -19,22 +21,24 @@ class SignalMessagingService {
 
   final ProtocolAddress localAddress;
   final SecureSignalStores stores;
-  final Map<String, Future<void>> _tails = {};
+  static final Map<String, Future<void>> _tails = {};
 
-  String _lockKey(ProtocolAddress address) =>
-      '${address.name()}/${address.deviceId()}';
+  String _lockKey() =>
+      '${localAddress.name()}/${localAddress.deviceId()}';
 
   Future<T> _serialized<T>(
-    ProtocolAddress address,
     Future<T> Function() action,
   ) async {
-    final key = _lockKey(address);
+    // All contacts on this local device share identity/pre-key state. A
+    // per-remote-address lock would allow operations for different peers to
+    // interleave mutations to that shared state.
+    final key = _lockKey();
     final previous = _tails[key] ?? Future<void>.value();
     final done = Completer<void>();
     _tails[key] = done.future;
     await previous;
     try {
-      return await action();
+      return await runGostTransaction(stores.storage, action);
     } finally {
       done.complete();
       if (identical(_tails[key], done.future)) _tails.remove(key);
@@ -47,8 +51,12 @@ class SignalMessagingService {
   /// remote identity must be explicitly approved by safety-number comparison.
   Future<void> establishSession(
     ProtocolAddress remoteAddress,
-    PreKeyBundle bundle,
-  ) => _serialized(remoteAddress, () async {
+    PreKeyBundle bundle, {
+    PublicKey? approvedIdentity,
+  }) => _serialized(() async {
+        if (approvedIdentity != null) {
+          await stores.saveIdentity(remoteAddress, approvedIdentity);
+        }
         final builder = SessionBuilder(
           localAddress: localAddress,
           sessionStore: stores,
@@ -61,7 +69,7 @@ class SignalMessagingService {
   Future<String> encrypt(
     ProtocolAddress remoteAddress,
     String plaintext,
-  ) => _serialized(remoteAddress, () async {
+  ) => _serialized(() async {
         final cipher = _cipher();
         final result = await cipher.encrypt(
           remoteAddress,
@@ -75,7 +83,7 @@ class SignalMessagingService {
   Future<String> decrypt(
     ProtocolAddress remoteAddress,
     String envelope,
-  ) => _serialized(remoteAddress, () async {
+  ) => _serialized(() async {
         final message = decodeEnvelope(envelope);
         final plaintext = await _cipher().decrypt(remoteAddress, message);
         return utf8.decode(plaintext, allowMalformed: false);

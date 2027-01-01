@@ -32,9 +32,14 @@ function validBase64(value: unknown, maxBytes = 8192): value is string {
 function parseSigned(value: unknown) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid signed pre-key.");
   const item = value as Record<string, unknown>;
-  if (!positiveId(item.id) || typeof item.timestamp !== "string") throw new Error("Invalid signed pre-key metadata.");
-  const timestamp = /^\d+$/.test(item.timestamp) ? Number(item.timestamp) : Date.parse(item.timestamp);
-  if (!Number.isFinite(timestamp) || !validBase64(item.publicKey) || !validBase64(item.signature, 2048)) {
+  // timestamp is metadata only; older persisted manifests encoded it as a
+  // JSON number while newer clients encode it as a decimal string. Accept
+  // both (and tolerate its absence) because the directory never stores it.
+  if (!positiveId(item.id) ||
+      (item.timestamp !== undefined &&
+       typeof item.timestamp !== "string" &&
+       (typeof item.timestamp !== "number" || !Number.isFinite(item.timestamp))) ||
+      !validBase64(item.publicKey) || !validBase64(item.signature, 2048)) {
     throw new Error("Invalid signed pre-key data.");
   }
   return { id: item.id, publicKey: item.publicKey, signature: item.signature };
@@ -68,8 +73,13 @@ function validUuid(value: unknown): value is string {
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   const url = new URL(req.url);
-  const prefix = "/functions/v1/gost-relay";
-  const path = url.pathname.startsWith(prefix) ? url.pathname.slice(prefix.length) || "/" : url.pathname;
+  // Supabase may expose the function subpath either with the full gateway
+  // prefix or with the function slug only. Normalize both forms before routing.
+  const functionMarker = "/gost-relay";
+  const markerIndex = url.pathname.indexOf(functionMarker);
+  const path = markerIndex >= 0
+    ? url.pathname.slice(markerIndex + functionMarker.length) || "/"
+    : url.pathname;
 
   try {
     if (req.method === "GET" && path === "/health") {
@@ -92,6 +102,27 @@ Deno.serve(async (req: Request) => {
       });
       if (error) throw new Error("Could not publish Signal keys.");
       return reply(200, { published: true, one_time_prekeys: bundle.oneTimePreKeys.length });
+    }
+
+    const historyMatch = path.match(/^\/v1\/devices\/([^/]+)\/identity-history$/);
+    if (req.method === "GET" && historyMatch) {
+      const targetUserId = decodeURIComponent(historyMatch[1]);
+      if (!validUuid(targetUserId)) return reply(400, { error: "Invalid target user." });
+      const { data: history, error } = await admin.from("signal_identity_history")
+        .select("sequence, identity_key, previous_hash, entry_hash, created_at")
+        .eq("user_id", targetUserId)
+        .order("sequence", { ascending: true })
+        .limit(1000);
+      if (error) throw new Error("Identity history lookup failed.");
+      return reply(200, {
+        entries: (history ?? []).map((entry) => ({
+          sequence: String(entry.sequence),
+          identityKey: entry.identity_key,
+          previousHash: entry.previous_hash,
+          entryHash: entry.entry_hash,
+          createdAt: entry.created_at,
+        })),
+      });
     }
 
     const bundleMatch = path.match(/^\/v1\/devices\/([^/]+)\/bundle$/);
@@ -130,6 +161,8 @@ Deno.serve(async (req: Request) => {
         return reply(400, { error: "Invalid ciphertext envelope." });
       }
       if (body.recipient_id === userId) return reply(400, { error: "Cannot send a message to yourself." });
+      // Opportunistic retention cleanup complements the scheduled database job.
+      await admin.from("messages").delete().lte("expires_at", new Date().toISOString());
       const { error } = await admin.from("messages").insert({
         id: body.id,
         sender_id: userId,
@@ -138,7 +171,21 @@ Deno.serve(async (req: Request) => {
         created_at: new Date(body.created_at).toISOString(),
         expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
       });
-      if (error) throw new Error("Relay rejected the message.");
+      if (error) {
+        // A sender may retry after a timeout even though the first insert
+        // succeeded. Treat the same authenticated envelope as accepted.
+        if (error.code !== "23505") throw new Error("Relay rejected the message.");
+        const { data: existing, error: lookupError } = await admin.from("messages")
+          .select("sender_id, recipient_id, ciphertext")
+          .eq("id", body.id)
+          .maybeSingle();
+        if (lookupError || !existing ||
+            existing.sender_id !== userId ||
+            existing.recipient_id !== body.recipient_id ||
+            existing.ciphertext !== body.ciphertext) {
+          throw new Error("Relay rejected the message.");
+        }
+      }
       return reply(202, { accepted: true, id: body.id });
     }
 
@@ -165,6 +212,10 @@ Deno.serve(async (req: Request) => {
   } catch (error) {
     const message = error instanceof Error ? error.message : "Request failed.";
     const status = message.toLowerCase().includes("invalid") || message.toLowerCase().includes("required") ? 400 : 500;
+    // Validation errors are fixed server-side constants; logging the category
+    // helps diagnose rejected public bundles without ever logging key bytes.
+    if (status === 400) console.warn("gost-relay validation rejected request:", message);
+    else console.error("gost-relay request failed:", message);
     return reply(status, { error: status === 500 ? "Internal server error." : message });
   }
 });

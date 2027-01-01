@@ -1,0 +1,116 @@
+name: Android emulator smoke test
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - staging/gost-startup-fix
+  pull_request:
+    branches:
+      - staging/gost-startup-fix
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gost-android-emulator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install-and-launch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.4"
+          channel: stable
+          cache: true
+
+      - name: Generate Android project files
+        run: flutter create --platforms=android --project-name gost --no-pub .
+
+      - name: Install custom Android Keystore bridge
+        run: |
+          mkdir -p android/app/src/main/kotlin/com/example/gost
+          cp tool/android/MainActivity.kt android/app/src/main/kotlin/com/example/gost/MainActivity.kt
+          cp tool/android/proguard-rules.pro android/app/proguard-rules.pro
+
+      - name: Set Android minimum SDK and SQLCipher shrinker rules
+        run: |
+          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/' android/app/build.gradle.kts
+          sed -i '/release {/a\            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")' android/app/build.gradle.kts
+
+      - name: Disable Android app backup
+        run: sed -i 's/<application/<application android:allowBackup="false"/' android/app/src/main/AndroidManifest.xml
+
+      - name: Add Android internet permission
+        run: sed -i '/<application/i\\    <uses-permission android:name="android.permission.INTERNET" />' android/app/src/main/AndroidManifest.xml
+
+      - name: Prepare pinned duress-vault native package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tool/prepare_duress_dependency.sh
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      - name: Enable KVM for Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+
+      - name: Build debug APK for emulator
+        run: flutter build apk --debug
+
+      - name: Install, launch and verify app in Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        timeout-minutes: 35
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-linux-hw-accel: false
+          script: |
+            set -euo pipefail
+            echo "Starting SQLCipher and Signal integration tests."
+            flutter test --timeout 5m integration_test/sqlcipher_smoke_test.dart -d emulator-5554
+            echo "Integration tests passed; installing the application."
+            test -s build/app/outputs/flutter-apk/app-debug.apk
+            adb install -r build/app/outputs/flutter-apk/app-debug.apk
+            adb shell monkey -p com.example.gost 1
+            for attempt in $(seq 1 30); do
+              if adb shell pidof com.example.gost >/dev/null 2>&1; then
+                echo "Gost process is running in the emulator."
+                break
+              fi
+              if [ "$attempt" -eq 30 ]; then
+                echo "Gost did not start."
+                adb logcat -d -t 2000
+                exit 1
+              fi
+              sleep 2
+            done
+            sleep 10
+            if ! adb shell pidof com.example.gost >/dev/null 2>&1; then
+              echo "Gost process exited after launch."
+              adb logcat -d -t 3000
+              exit 1
+            fi
+            adb shell dumpsys package com.example.gost | grep -q versionName
+            echo "Install and launch smoke test passed."

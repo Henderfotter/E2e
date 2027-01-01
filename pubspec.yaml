@@ -16,8 +16,11 @@ dependencies:
   duress:
     path: third_party/duress-dart-0.1.0-alpha.11
   cryptography: ^2.7.0
+  sqflite_sqlcipher: ^3.4.1
 dev_dependencies:
   flutter_test:
+    sdk: flutter
+  integration_test:
     sdk: flutter
   flutter_lints: ^6.0.0
 flutter:

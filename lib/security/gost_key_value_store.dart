@@ -16,6 +16,23 @@ abstract interface class GostKeyValueStore {
   void dispose();
 }
 
+/// A store that can atomically commit all writes made during one callback.
+abstract interface class TransactionalGostKeyValueStore
+    implements GostKeyValueStore {
+  Future<T> transaction<T>(Future<T> Function() action);
+}
+
+/// Runs a security-sensitive Signal state transition atomically or fails closed.
+Future<T> runGostTransaction<T>(
+  GostKeyValueStore store,
+  Future<T> Function() action,
+) {
+  if (store is! TransactionalGostKeyValueStore) {
+    throw StateError('Signal storage does not support atomic transactions.');
+  }
+  return store.transaction(action);
+}
+
 class FlutterGostKeyValueStore implements GostKeyValueStore {
   FlutterGostKeyValueStore({FlutterSecureStorage? storage})
       : _storage = storage ?? const FlutterSecureStorage();
@@ -58,7 +75,7 @@ class FlutterGostKeyValueStore implements GostKeyValueStore {
 /// storage contains one neutral container key; opaque Session.blobName values
 /// are used only inside that encrypted container. All records live in an
 /// authenticated AES-GCM envelope derived from the active profile's blob key.
-class ProfileScopedSecureStorage implements GostKeyValueStore {
+class ProfileScopedSecureStorage implements TransactionalGostKeyValueStore {
   ProfileScopedSecureStorage({
     required Uint8List blobKey,
     required this.blobName,
@@ -78,8 +95,11 @@ class ProfileScopedSecureStorage implements GostKeyValueStore {
   static final Map<String, Future<void>> _globalTails = {};
   Future<void> _tail = Future<void>.value();
   bool _disposed = false;
+  Map<String, String>? _transactionValues;
+  static final Object _transactionZoneKey = Object();
 
   Future<T> _locked<T>(Future<T> Function() work) {
+    if (identical(Zone.current[_transactionZoneKey], this)) return work();
     final previous = _globalTails[storageContainerKey] ?? Future<void>.value();
     final done = Completer<void>();
     _globalTails[storageContainerKey] = done.future;
@@ -99,6 +119,9 @@ class ProfileScopedSecureStorage implements GostKeyValueStore {
   }
 
   Future<Map<String, String>> _loadUnlocked() async {
+    if (identical(Zone.current[_transactionZoneKey], this)) {
+      return Map<String, String>.from(_transactionValues!);
+    }
     final containerRaw = await _storage.read(key: storageContainerKey);
     if (containerRaw == null) return <String, String>{};
     final container = jsonDecode(containerRaw);
@@ -138,6 +161,10 @@ class ProfileScopedSecureStorage implements GostKeyValueStore {
   }
 
   Future<void> _saveUnlocked(Map<String, String> values) async {
+    if (identical(Zone.current[_transactionZoneKey], this)) {
+      _transactionValues = Map<String, String>.from(values);
+      return;
+    }
     final clear = Uint8List.fromList(utf8.encode(jsonEncode(values)));
     try {
       final nonce = _aead.newNonce();
@@ -188,7 +215,9 @@ class ProfileScopedSecureStorage implements GostKeyValueStore {
       _locked(() async {
         final values = await _loadUnlocked();
         values.remove(key);
-        if (values.isEmpty) {
+        if (identical(Zone.current[_transactionZoneKey], this)) {
+          await _saveUnlocked(values);
+        } else if (values.isEmpty) {
           final containerRaw = await _storage.read(key: storageContainerKey);
           if (containerRaw != null) {
             final container = Map<String, dynamic>.from(
@@ -220,6 +249,51 @@ class ProfileScopedSecureStorage implements GostKeyValueStore {
   @override
   Future<void> replaceAll(Map<String, String> values) =>
       _locked(() => _saveUnlocked(Map<String, String>.from(values)));
+
+  /// Removes the legacy encrypted profile envelope only after SQLCipher
+  /// migration has been committed, reopened and integrity-checked.
+  Future<void> retireLegacyProfileData() => _locked(() async {
+        final raw = await _storage.read(key: storageContainerKey);
+        if (raw == null) return;
+        final decoded = jsonDecode(raw);
+        if (decoded is! Map) {
+          throw StateError('Legacy profile container is invalid.');
+        }
+        final container = Map<String, dynamic>.from(decoded);
+        if (!container.containsKey(blobName)) return;
+        container.remove(blobName);
+        if (container.isEmpty) {
+          await _storage.delete(key: storageContainerKey);
+        } else {
+          final encoded = jsonEncode(container);
+          await _storage.write(key: storageContainerKey, value: encoded);
+          if (await _storage.read(key: storageContainerKey) != encoded) {
+            throw StateError('Legacy profile retirement was not persisted.');
+          }
+        }
+      });
+
+  /// Buffers all key/value mutations and persists one authenticated envelope.
+  /// If the callback throws, the staged map is discarded without a write.
+  @override
+  Future<T> transaction<T>(Future<T> Function() action) {
+    if (identical(Zone.current[_transactionZoneKey], this)) return action();
+    return _locked(() async {
+      _transactionValues = await _loadUnlocked();
+      try {
+        final result = await runZoned(
+          action,
+          zoneValues: <Object, Object>{_transactionZoneKey: this},
+        );
+        final committed = Map<String, String>.from(_transactionValues!);
+        _transactionValues = null;
+        await _saveUnlocked(committed);
+        return result;
+      } finally {
+        _transactionValues = null;
+      }
+    });
+  }
 
   @override
   Future<void> close() async {

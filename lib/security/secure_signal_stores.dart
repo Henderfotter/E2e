@@ -7,12 +7,11 @@ import 'package:libsignal/libsignal.dart';
 import 'signal_identity_vault.dart';
 import 'gost_key_value_store.dart';
 
-/// Secure-storage-backed implementations of libsignal's direct-message stores.
+/// SQLCipher-backed implementations of libsignal's direct-message stores.
 ///
-/// All callbacks await the platform storage write before returning. The app
-/// must additionally serialize complete cipher operations per remote address.
-/// This storage adapter is a first integration step; backup rollback protection
-/// and a transactional durable database are still required before production.
+/// All callbacks await the active SQL transaction. Signal operations are
+/// serialized account-wide and committed atomically by SqlCipherProfileStorage.
+/// Backup rollback protection and recovery validation remain separate gates.
 class SecureSignalStores implements SessionStore, IdentityKeyStore,
     PreKeyStore, SignedPreKeyStore, KyberPreKeyStore, SenderKeyStore {
   SecureSignalStores({
@@ -27,8 +26,8 @@ class SecureSignalStores implements SessionStore, IdentityKeyStore,
   static const _sessionPrefix = 'gost.signal.session.v1.';
   static const _remoteIdentityPrefix = 'gost.signal.remote-identity.v1.';
   static const _preKeyPrefix = 'gost.signal.prekey.';
-  static const _signedKey = 'gost.signal.signed-prekey.v1';
-  static const _kyberKey = 'gost.signal.kyber-prekey.v1';
+  static const _signedKeyPrefix = 'gost.signal.signed-prekey.';
+  static const _kyberKeyPrefix = 'gost.signal.kyber-prekey.';
   static const _kyberUsedPrefix = 'gost.signal.kyber-used.v1.';
   static const _kyberAgreementPrefix = 'gost.signal.kyber-agreement.v1.';
   static const _senderKeyPrefix = 'gost.signal.sender-key.v1.';
@@ -99,6 +98,9 @@ class SecureSignalStores implements SessionStore, IdentityKeyStore,
     final encoded = base64Encode(identityKey.serialize());
     final old = await storage.read(key: key);
     if (old == encoded) return false;
+    if (old != null) {
+      throw StateError('A trusted Signal identity cannot be replaced implicitly.');
+    }
     await storage.write(key: key, value: encoded);
     return true;
   }
@@ -156,8 +158,7 @@ class SecureSignalStores implements SessionStore, IdentityKeyStore,
 
   @override
   Future<SignedPreKeyRecord?> loadSignedPreKey(int signedPreKeyId) async {
-    if (signedPreKeyId != 1) return null;
-    final raw = await storage.read(key: _signedKey);
+    final raw = await storage.read(key: '$_signedKeyPrefix$signedPreKeyId');
     return raw == null
         ? null
         : SignedPreKeyRecord.deserialize(bytes: base64Decode(raw));
@@ -167,24 +168,32 @@ class SecureSignalStores implements SessionStore, IdentityKeyStore,
   Future<void> storeSignedPreKey(
     int signedPreKeyId,
     SignedPreKeyRecord record,
-  ) => storage.write(key: _signedKey, value: base64Encode(record.serialize()));
+  ) => storage.write(
+        key: '$_signedKeyPrefix$signedPreKeyId',
+        value: base64Encode(record.serialize()),
+      );
 
   @override
-  Future<bool> containsSignedPreKey(int signedPreKeyId) async =>
-      signedPreKeyId == 1 && await storage.containsKey(key: _signedKey);
+  Future<bool> containsSignedPreKey(int signedPreKeyId) =>
+      storage.containsKey(key: '$_signedKeyPrefix$signedPreKeyId');
 
   @override
   Future<void> removeSignedPreKey(int signedPreKeyId) =>
-      signedPreKeyId == 1 ? storage.delete(key: _signedKey) : Future<void>.value();
+      storage.delete(key: '$_signedKeyPrefix$signedPreKeyId');
 
   @override
-  Future<List<int>> getAllSignedPreKeyIds() async =>
-      await storage.containsKey(key: _signedKey) ? <int>[1] : <int>[];
+  Future<List<int>> getAllSignedPreKeyIds() async {
+    final all = await storage.readAll();
+    return all.keys
+        .where((key) => key.startsWith(_signedKeyPrefix))
+        .map((key) => int.tryParse(key.substring(_signedKeyPrefix.length)))
+        .whereType<int>()
+        .toList();
+  }
 
   @override
   Future<KyberPreKeyRecord?> loadKyberPreKey(int kyberPreKeyId) async {
-    if (kyberPreKeyId != 1) return null;
-    final raw = await storage.read(key: _kyberKey);
+    final raw = await storage.read(key: '$_kyberKeyPrefix$kyberPreKeyId');
     return raw == null
         ? null
         : KyberPreKeyRecord.deserialize(bytes: base64Decode(raw));
@@ -194,11 +203,14 @@ class SecureSignalStores implements SessionStore, IdentityKeyStore,
   Future<void> storeKyberPreKey(
     int kyberPreKeyId,
     KyberPreKeyRecord record,
-  ) => storage.write(key: _kyberKey, value: base64Encode(record.serialize()));
+  ) => storage.write(
+        key: '$_kyberKeyPrefix$kyberPreKeyId',
+        value: base64Encode(record.serialize()),
+      );
 
   @override
-  Future<bool> containsKyberPreKey(int kyberPreKeyId) async =>
-      kyberPreKeyId == 1 && await storage.containsKey(key: _kyberKey);
+  Future<bool> containsKyberPreKey(int kyberPreKeyId) =>
+      storage.containsKey(key: '$_kyberKeyPrefix$kyberPreKeyId');
 
   @override
   Future<bool> markKyberPreKeyUsed(
@@ -217,13 +229,19 @@ class SecureSignalStores implements SessionStore, IdentityKeyStore,
 
   @override
   Future<void> removeKyberPreKey(int kyberPreKeyId) async {
-    await storage.delete(key: _kyberKey);
+    await storage.delete(key: '$_kyberKeyPrefix$kyberPreKeyId');
     await storage.delete(key: '$_kyberUsedPrefix$kyberPreKeyId');
   }
 
   @override
-  Future<List<int>> getAllKyberPreKeyIds() async =>
-      await storage.containsKey(key: _kyberKey) ? <int>[1] : <int>[];
+  Future<List<int>> getAllKyberPreKeyIds() async {
+    final all = await storage.readAll();
+    return all.keys
+        .where((key) => key.startsWith(_kyberKeyPrefix))
+        .map((key) => int.tryParse(key.substring(_kyberKeyPrefix.length)))
+        .whereType<int>()
+        .toList();
+  }
 
   String _senderKeyName(SenderKeyName name) =>
       '$_senderKeyPrefix${Uri.encodeComponent(name.sender.name())}.'

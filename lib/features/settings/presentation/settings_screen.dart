@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../theme/gost_theme.dart';
-import '../../chat/data/local_chat_store.dart';
 import '../../../security/duress/safety_recovery_screen.dart';
 import '../../../security/duress/local_data_reset_dialog.dart';
 import '../../../security/duress/panic_mode_screen.dart';
@@ -19,38 +18,18 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  bool _notifications = true;
-  bool _loaded = false;
-
-  @override
-  void initState() { super.initState(); _load(); }
-
-  Future<void> _load() async {
-    final data = await LocalChatStore.instance.settings();
-    if (!mounted) return;
-    setState(() {
-      _notifications = data['notifications'] as bool? ?? true;
-      _loaded = true;
-    });
-  }
-
-  Future<void> _save() => LocalChatStore.instance.saveSettings({
-    'notifications': _notifications,
-  });
-
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Inställningar')),
-    body: !_loaded ? const Center(child: CircularProgressIndicator()) : ListView(
+    body: ListView(
       padding: const EdgeInsets.all(16),
       children: [
         const _SectionTitle('ALLMÄNT'),
-        SwitchListTile(
+        const ListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Aviseringar'),
-          subtitle: const Text('Sparar ditt val lokalt. Systemaviseringar kopplas in separat.'),
-          value: _notifications,
-          onChanged: (value) { setState(() => _notifications = value); _save(); },
+          leading: Icon(Icons.notifications_off_outlined, color: GostTheme.muted),
+          title: Text('Pushaviseringar'),
+          subtitle: Text('Inte aktiverat i den här versionen. Nya meddelanden hämtas när du öppnar en konversation.'),
         ),
         const Divider(height: 24),
         const _SectionTitle('SÄKERHET'),

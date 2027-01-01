@@ -124,10 +124,13 @@ class _SignedInBootstrapState extends State<_SignedInBootstrap> {
       _activation = _activateRealProfile();
       await _activation;
       if (mounted) setState(() => _checkingVault = false);
-    } catch (_) {
+    } catch (error, stackTrace) {
+      // Keep the user-facing message generic, but preserve the underlying
+      // failure in Android/GitHub test logs so startup faults can be diagnosed.
+      debugPrint('Gost startup bootstrap failed: $error\n$stackTrace');
       if (mounted) {
         setState(() {
-          _bootstrapError = 'Gost kunde inte starta säkert. Inga lokala valvfiler har raderats.';
+          _bootstrapError = 'Gost kunde inte starta säkert. Inga valda filer har raderats.';
           _checkingVault = false;
         });
       }
@@ -240,7 +243,8 @@ class _SignedInBootstrapState extends State<_SignedInBootstrap> {
       _activation = _activateRealProfile();
       await _activation;
       if (mounted) setState(() => _checkingVault = false);
-    } catch (_) {
+    } catch (error, stackTrace) {
+      debugPrint('Gost restored-profile activation failed: $error\n$stackTrace');
       if (mounted) {
         setState(() {
           _checkingVault = false;

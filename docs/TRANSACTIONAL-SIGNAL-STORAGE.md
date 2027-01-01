@@ -2,7 +2,13 @@
 
 ## Status
 
-Design specification only. The current `SecureSignalStores` and `SignalIdentityVault` use independent `FlutterSecureStorage` key/value writes. They are not transactional and must not be used as the source for a cloud backup snapshot. No storage migration or database implementation is enabled by this document.
+`SqlCipherProfileStorage` is now the active Android profile store. It uses `sqflite_sqlcipher` 3.4.1 (SQLCipher 4.x), a separate database per opaque vault profile, and a random 256-bit database key. That key is authenticated-encrypted with the unlocked profile key and its wrapped form is held in Android Keystore-backed secure storage. The SQLCipher files are created under Android `noBackupFilesDir`; the vault reset path removes those files and wrapped-key metadata only after the vault itself has been deleted.
+
+Existing AES-256-GCM profile envelopes are migrated transactionally into SQLCipher. The migration keeps the old envelope until the new database has been committed, closed, reopened with its wrapped key, and passed SQLite and SQLCipher integrity checks. Missing database files, missing key metadata, wrong keys, and malformed legacy data fail closed; startup must not silently generate a replacement Signal identity. A migration-complete marker makes interrupted migration restartable.
+
+Signal identity creation, pre-key pool creation, restore-time pre-key rotation, peer identity pinning, session establishment, encryption and decryption use the account-wide transaction coordinator. Existing remote identity keys cannot be replaced implicitly. Startup also deserializes and checks the IDs and public-manifest matches of retained one-time, signed and Kyber pre-key records. Consumed one-time prekeys are replenished with monotonically increasing IDs inside the same transaction before the updated public bundle is published.
+
+**Verification gate:** the SQLCipher Android integration test and CI build must pass before this change is considered validated. Backup rollback protection, tested end-to-end backup/restore, and independent security review are not implemented by this change.
 
 ## Requirements
 
@@ -15,7 +21,7 @@ Design specification only. The current `SecureSignalStores` and `SignalIdentityV
 
 ## Storage model
 
-Use one encrypted SQLite database per stable internal Gost account UUID. Store serialized libsignal records as opaque byte arrays; do not reinterpret or transform cryptographic record formats.
+Use one encrypted SQLite database per stable internal Gost account UUID. Preserve the existing hardware-backed vault key and AES-GCM profile protection during migration; never replace the vault key or regenerate a Signal identity when the database key is unavailable. Store serialized libsignal records as opaque byte arrays; do not reinterpret or transform cryptographic record formats.
 
 Suggested tables:
 

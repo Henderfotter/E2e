@@ -7,6 +7,8 @@ on:
   pull_request:
     branches:
       - feature/random-id-pin-accounts
+      - feature/duress-part-3-panic-safety
+      - staging/gost-startup-fix
   push:
     branches:
       - part-1-foundation
@@ -19,6 +21,7 @@ on:
       - feature/duress-part-1-foundation
       - feature/duress-part-2-recovery
       - feature/duress-part-3-panic-safety
+      - staging/gost-startup-fix
 
 concurrency:
   group: gost-apk-${{ github.ref }}
@@ -55,9 +58,12 @@ jobs:
         run: |
           mkdir -p android/app/src/main/kotlin/com/example/gost
           cp tool/android/MainActivity.kt android/app/src/main/kotlin/com/example/gost/MainActivity.kt
+          cp tool/android/proguard-rules.pro android/app/proguard-rules.pro
 
-      - name: Set Android minimum SDK 24
-        run: sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/' android/app/build.gradle.kts
+      - name: Set Android minimum SDK and SQLCipher shrinker rules
+        run: |
+          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/' android/app/build.gradle.kts
+          sed -i '/release {/a\            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")' android/app/build.gradle.kts
 
       - name: Disable Android app backup
         run: sed -i 's/<application/<application android:allowBackup="false"/' android/app/src/main/AndroidManifest.xml
@@ -81,10 +87,34 @@ jobs:
       - name: Run Flutter tests
         run: flutter test --reporter expanded
 
+      - name: Build optimized split Android APKs for staging
+        if: github.ref == 'refs/heads/staging/gost-startup-fix' || github.head_ref == 'staging/gost-startup-fix'
+        run: flutter build apk --release --split-per-abi
+
+      - name: Upload optimized staging APKs
+        if: github.ref == 'refs/heads/staging/gost-startup-fix' || github.head_ref == 'staging/gost-startup-fix'
+        uses: actions/upload-artifact@v7
+        with:
+          name: gost-staging-release-apks
+          path: build/app/outputs/flutter-apk/app-*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Configure persistent Android release signing
+        if: github.ref != 'refs/heads/staging/gost-startup-fix' && github.head_ref != 'staging/gost-startup-fix'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: bash tool/configure_android_signing.sh
+
       - name: Build release APK
+        if: github.ref != 'refs/heads/staging/gost-startup-fix' && github.head_ref != 'staging/gost-startup-fix'
         run: flutter build apk --release
 
       - name: Upload Gost APK
+        if: github.ref != 'refs/heads/staging/gost-startup-fix' && github.head_ref != 'staging/gost-startup-fix'
         uses: actions/upload-artifact@v7
         with:
           name: gost-duress-integration

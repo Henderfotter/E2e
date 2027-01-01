@@ -51,6 +51,15 @@ class SignalIdentityVault {
 
   Future<void> initialize() async {
     if (isReady) return;
+    try {
+      await runGostTransaction(_storage, _initialize);
+    } catch (_) {
+      dispose();
+      rethrow;
+    }
+  }
+
+  Future<void> _initialize() async {
     await LibSignal.init();
     final encoded = await _storage.read(key: _identityKey);
     final savedRegistration = await _storage.read(key: _registrationKey);
@@ -58,7 +67,11 @@ class SignalIdentityVault {
     if (encoded != null && savedRegistration != null) {
       try {
         _identity = IdentityKeyPair.deserialize(bytes: base64Decode(encoded));
-        _registrationId = int.parse(savedRegistration);
+        final registrationId = int.parse(savedRegistration);
+        if (registrationId < 1 || registrationId > 16380) {
+          throw StateError('The saved Signal registration ID is invalid.');
+        }
+        _registrationId = registrationId;
         return;
       } catch (_) {
         throw StateError('The saved Signal identity is unreadable. Recovery is required.');

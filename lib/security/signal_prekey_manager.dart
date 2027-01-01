@@ -6,8 +6,8 @@ import 'package:libsignal/libsignal.dart';
 import 'signal_identity_vault.dart';
 import 'gost_key_value_store.dart';
 
-/// Creates and persists the local public-key material needed for a future
-/// authenticated Signal pre-key directory.
+/// Creates and persists the local public-key material for authenticated
+/// Signal pre-key publication.
 ///
 /// Private serialized records are kept only in the active encrypted vault profile store.
 /// This class does not create sessions or encrypt/decrypt chat messages.
@@ -32,8 +32,7 @@ class SignalPreKeyManager {
 
   bool get isReady => _publicBundle != null;
 
-  /// Contains only public material. Safe to pass to a future authenticated
-  /// directory after account/device authentication has been implemented.
+  /// Contains only public material. Callers publish it after device/account authentication.
   Map<String, dynamic> get publicBundle {
     final bundle = _publicBundle;
     if (bundle == null) {

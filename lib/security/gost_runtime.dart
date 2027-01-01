@@ -223,8 +223,10 @@ class GostRuntime {
         throw StateError('Kontaktens Signal-identitet ändrades under verifieringen. Börja om med ett nytt säkerhetsnummer.');
       }
       identity = PublicKey.deserialize(bytes: bundle.identityKey());
-      await stores.saveIdentity(remote, identity);
-      await messaging.establishSession(remote, bundle);
+      await runGostTransaction(stores.storage, () async {
+        await stores.saveIdentity(remote, identity!);
+        await messaging.establishSession(remote, bundle!);
+      });
     } finally {
       identity?.dispose();
       preview?.dispose();
@@ -254,7 +256,9 @@ class GostRuntime {
         throw StateError('Kontaktens Signal-identitet ändrades under verifieringen. Börja om med ett nytt säkerhetsnummer.');
       }
       identity = PublicKey.deserialize(bytes: currentBundle.identityKey());
-      await stores.saveIdentity(remote, identity);
+      await runGostTransaction(stores.storage, () async {
+        await stores.saveIdentity(remote, identity!);
+      });
     } finally {
       identity?.dispose();
       currentBundle?.dispose();

@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:libsignal/libsignal.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import 'gost_key_value_store.dart';
@@ -251,6 +252,7 @@ class SqlCipherProfileStorage implements TransactionalGostKeyValueStore {
       );
       await _verifyIntegrity(database);
 
+      Map<String, String>? legacyValuesForValidation;
       final marker = await database.query(
         'gost_meta',
         columns: <String>['value'],
@@ -266,9 +268,9 @@ class SqlCipherProfileStorage implements TransactionalGostKeyValueStore {
           storage: _secureStorage,
         );
         try {
-          final legacyValues = await legacy.readAll();
+          legacyValuesForValidation = await legacy.readAll();
           await database.transaction((txn) async {
-            for (final entry in legacyValues.entries) {
+            for (final entry in legacyValuesForValidation!.entries) {
               await txn.insert(
                 'gost_kv',
                 <String, Object>{'key': entry.key, 'value': entry.value},
@@ -297,6 +299,8 @@ class SqlCipherProfileStorage implements TransactionalGostKeyValueStore {
         }
       } else if (marker.single['value'] != '1') {
         throw StateError('SQLCipher migration marker is invalid.');
+      } else {
+        legacyValuesForValidation = await _readLegacyValuesIfPresent();
       }
 
       await _verifyIntegrity(database);
@@ -320,6 +324,28 @@ class SqlCipherProfileStorage implements TransactionalGostKeyValueStore {
       if (reopenedMarker.length != 1 ||
           reopenedMarker.single['value'] != '1') {
         throw StateError('SQLCipher database failed its reopen validation.');
+      }
+      final schemaVersion = await database.query(
+        'gost_meta',
+        columns: <String>['value'],
+        where: 'key = ?',
+        whereArgs: <Object>['schema_version'],
+        limit: 1,
+      );
+      if (schemaVersion.length != 1 ||
+          schemaVersion.single['value'] != _schemaVersion.toString()) {
+        throw StateError('SQLCipher schema version validation failed.');
+      }
+      if (legacyValuesForValidation != null) {
+        final rows = await database.query('gost_kv');
+        final migrated = <String, String>{
+          for (final row in rows) row['key'] as String: row['value'] as String,
+        };
+        final expected = legacyValuesForValidation!;
+        if (migrated.length != expected.length ||
+            expected.entries.any((entry) => migrated[entry.key] != entry.value)) {
+          throw StateError('SQLCipher migration did not preserve every profile record.');
+        }
       }
 
       await _withMetadataLock(() async {

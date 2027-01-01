@@ -447,7 +447,8 @@ class SqlCipherProfileStorage implements TransactionalGostKeyValueStore {
         } finally {
           record.dispose();
         }
-      } else if (key.startsWith('gost.signal.signed-prekey.')) {
+      } else if (key.startsWith('gost.signal.signed-prekey.') &&
+          key != 'gost.signal.signed-prekey.v1') {
         final record = SignedPreKeyRecord.deserialize(bytes: base64Decode(encoded));
         try {
           final id = int.tryParse(key.substring('gost.signal.signed-prekey.'.length));
@@ -457,7 +458,8 @@ class SqlCipherProfileStorage implements TransactionalGostKeyValueStore {
         } finally {
           record.dispose();
         }
-      } else if (key.startsWith('gost.signal.kyber-prekey.')) {
+      } else if (key.startsWith('gost.signal.kyber-prekey.') &&
+          key != 'gost.signal.kyber-prekey.v1') {
         final record = KyberPreKeyRecord.deserialize(bytes: base64Decode(encoded));
         try {
           final id = int.tryParse(key.substring('gost.signal.kyber-prekey.'.length));

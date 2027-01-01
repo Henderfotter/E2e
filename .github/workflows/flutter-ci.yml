@@ -31,5 +31,8 @@ jobs:
       - name: Run widget tests
         run: flutter test
 
+      - name: Generate Android project files
+        run: flutter create --platforms=android --project-name gost .
+
       - name: Build Android APK
         run: flutter build apk --debug

@@ -99,6 +99,9 @@ class SecureSignalStores implements SessionStore, IdentityKeyStore,
     final encoded = base64Encode(identityKey.serialize());
     final old = await storage.read(key: key);
     if (old == encoded) return false;
+    if (old != null) {
+      throw StateError('A trusted Signal identity cannot be replaced implicitly.');
+    }
     await storage.write(key: key, value: encoded);
     return true;
   }

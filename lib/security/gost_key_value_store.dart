@@ -250,6 +250,29 @@ class ProfileScopedSecureStorage implements TransactionalGostKeyValueStore {
   Future<void> replaceAll(Map<String, String> values) =>
       _locked(() => _saveUnlocked(Map<String, String>.from(values)));
 
+  /// Removes the legacy encrypted profile envelope only after SQLCipher
+  /// migration has been committed, reopened and integrity-checked.
+  Future<void> retireLegacyProfileData() => _locked(() async {
+        final raw = await _storage.read(key: storageContainerKey);
+        if (raw == null) return;
+        final decoded = jsonDecode(raw);
+        if (decoded is! Map) {
+          throw StateError('Legacy profile container is invalid.');
+        }
+        final container = Map<String, dynamic>.from(decoded);
+        if (!container.containsKey(blobName)) return;
+        container.remove(blobName);
+        if (container.isEmpty) {
+          await _storage.delete(key: storageContainerKey);
+        } else {
+          final encoded = jsonEncode(container);
+          await _storage.write(key: storageContainerKey, value: encoded);
+          if (await _storage.read(key: storageContainerKey) != encoded) {
+            throw StateError('Legacy profile retirement was not persisted.');
+          }
+        }
+      });
+
   /// Buffers all key/value mutations and persists one authenticated envelope.
   /// If the callback throws, the staged map is discarded without a write.
   @override

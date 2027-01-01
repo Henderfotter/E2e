@@ -26,6 +26,18 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 try {
                     when (call.method) {
+                        "deleteSignalDatabasesAfterVaultReset" -> {
+                            val path = call.argument<String>("path")
+                                ?: throw IllegalArgumentException("Missing vault path")
+                            if (File(path).exists()) {
+                                throw IllegalStateException("Vault must be deleted before Signal databases")
+                            }
+                            val directory = File(noBackupFilesDir, "signal")
+                            if (directory.exists() && !directory.deleteRecursively()) {
+                                throw IllegalStateException("Could not remove protected Signal databases")
+                            }
+                            result.success(null)
+                        }
                         "signalDatabasePath" -> {
                             val fileName = call.argument<String>("fileName")
                                 ?: throw IllegalArgumentException("Missing database filename")

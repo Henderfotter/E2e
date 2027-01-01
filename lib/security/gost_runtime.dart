@@ -293,6 +293,7 @@ class GostRuntime {
         proposal.peerId,
         claimPreKey: false,
       );
+      await _verifyPeerIdentityHistory(directory, proposal.peerId, currentBundle.identityKey());
       if (base64Encode(currentBundle.identityKey()) !=
           base64Encode(proposal.bundle.identityKey())) {
         throw StateError('Kontaktens Signal-identitet ändrades under verifieringen. Börja om med ett nytt säkerhetsnummer.');

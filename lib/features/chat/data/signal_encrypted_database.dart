@@ -39,7 +39,7 @@ final class SignalEncryptedDatabase {
       result._createSchema();
       return result;
     } catch (_) {
-      database.dispose();
+      database.close();
       rethrow;
     }
   }
@@ -56,7 +56,7 @@ final class SignalEncryptedDatabase {
       result._createSchema();
       return result;
     } catch (_) {
-      database.dispose();
+      database.close();
       rethrow;
     }
   }
@@ -316,7 +316,7 @@ final class SignalEncryptedDatabase {
     await _exclusive(() async {
       if (_closed) return;
       _closed = true;
-      _database.dispose();
+      _database.close();
     });
   }
 }

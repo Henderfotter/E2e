@@ -39,12 +39,25 @@ final class SignalStorageRuntime {
     final databaseExists = await File(databasePath).exists() ||
         await File('$databasePath-wal').exists() ||
         await File('$databasePath-shm').exists();
-    await SignalRollbackGuard(
-      PlatformSignalRollbackMarkerStore(),
-    ).verifyOrCreate(databaseExists: databaseExists);
-    final keys = await SignalStorageKeyProvider(
+    final markerStore = PlatformSignalRollbackMarkerStore();
+    final keyProvider = SignalStorageKeyProvider(
       keyVault ?? PlatformSignalKeyVault(),
-    ).loadOrCreate();
+    );
+    final markerExists = await markerStore.read() != null;
+    final hasKeyMaterial = await keyProvider.hasAnyKeyMaterial();
+
+    if (!databaseExists && !markerExists && hasKeyMaterial) {
+      throw const SignalRollbackException(
+        'Signal database and device-local marker are missing while platform '
+        'keys remain. Refusing to initialize a replacement ratchet.',
+      );
+    }
+
+    await SignalRollbackGuard(markerStore)
+        .verifyOrCreate(databaseExists: databaseExists);
+    final keys = await keyProvider.loadOrCreate(
+      databaseExists: databaseExists,
+    );
     final database = SignalEncryptedDatabase.open(
       path: databasePath,
       keys: keys,

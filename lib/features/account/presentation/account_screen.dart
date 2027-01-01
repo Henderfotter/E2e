@@ -60,6 +60,8 @@ class _AccountScreenState extends State<AccountScreen> {
       _pinController.clear();
       if (_isRegistering && result.recoveryKey != null) {
         await _showRecoveryKey(result.publicId, result.recoveryKey!);
+        final tokenHash = result.tokenHash;
+        if (tokenHash != null) await _accounts.establishSession(tokenHash);
       }
     } on GostAccountException catch (error) {
       if (mounted) setState(() => _error = error.message);

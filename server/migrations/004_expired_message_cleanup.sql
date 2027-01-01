@@ -1,5 +1,8 @@
 -- Phase 3: physically remove expired ciphertext envelopes even when inboxes
 -- are inactive. The relay already sets expires_at to 30 days after acceptance.
+CREATE INDEX IF NOT EXISTS messages_expires_at
+  ON public.messages (expires_at);
+
 CREATE EXTENSION IF NOT EXISTS pg_cron WITH SCHEMA pg_catalog;
 
 GRANT USAGE ON SCHEMA cron TO postgres;

@@ -2,7 +2,7 @@
 
 ## Status
 
-The profile-scoped vault currently stores one AES-256-GCM authenticated envelope per profile, inside the Android vault file protected by the hardware-backed Android Keystore device secret. `ProfileScopedSecureStorage` now supports an account-wide transaction callback: Signal store callbacks stage changes in memory and persist one complete authenticated envelope at commit. Exceptions discard staged changes. `SignalMessagingService` requires this transactional interface and fails closed if a non-transactional store is supplied.
+The profile-scoped vault currently stores one AES-256-GCM authenticated envelope per profile, inside the Android vault file protected by the hardware-backed Android Keystore device secret. `ProfileScopedSecureStorage` now supports an account-wide transaction callback: Signal store callbacks stage changes in memory and persist one complete authenticated envelope at commit. Exceptions discard staged changes. `SignalMessagingService` requires this transactional interface and fails closed if a non-transactional store is supplied. Local identity creation, pre-key pool creation and post-restore pre-key rotation also run through the transaction coordinator. A previously saved remote identity key cannot be silently replaced; a changed key requires an explicit verification/recovery path.
 
 This is an interim atomicity improvement, **not SQLCipher** and not a completed database migration. It still rewrites the profile envelope for each committed Signal operation and does not provide database-level query isolation. The SQLCipher migration below remains a separate production hardening item. Do not claim cloud backup or rollback protection is complete.
 

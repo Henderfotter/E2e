@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:libsignal/libsignal.dart';
 import 'package:gost/features/chat/data/gost_relay_service.dart';
 
 void main() {
@@ -69,11 +70,12 @@ void main() {
       'id': '00000000-0000-4000-8000-000000000001',
       'sender_id': '00000000-0000-4000-8000-000000000002',
       'recipient_id': '00000000-0000-4000-8000-000000000003',
-      'ciphertext': 'opaque-ciphertext',
+      'ciphertext': 'gost-signal-v1:3:AQI',
       'created_at': '2027-01-01T10:00:00+02:00',
     });
 
-    expect(message.ciphertext, 'opaque-ciphertext');
+    expect(message.ciphertext.message.type, CiphertextMessageType.preKey);
+    expect(message.ciphertext.message.ciphertext, [1, 2]);
     expect(message.createdAt, DateTime.utc(2027, 1, 1, 8));
   });
 }

@@ -497,7 +497,9 @@ class SqlCipherProfileStorage implements TransactionalGostKeyValueStore {
 
   Future<DatabaseExecutor> _executor() async {
     final context = Zone.current[_transactionZoneKey];
-    if (context is _SqlTransactionContext && identical(context.owner, this)) {
+    if (context is _SqlTransactionContext &&
+        context.active &&
+        identical(context.owner, this)) {
       return context.executor;
     }
     return _openDatabase();

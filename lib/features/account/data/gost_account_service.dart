@@ -3,10 +3,11 @@ import 'dart:math';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class GostAccountResult {
-  const GostAccountResult({required this.publicId, this.recoveryKey});
+  const GostAccountResult({required this.publicId, this.recoveryKey, this.tokenHash});
 
   final String publicId;
   final String? recoveryKey;
+  final String? tokenHash;
 }
 
 class GostAccountService {
@@ -23,9 +24,9 @@ class GostAccountService {
     });
     final publicId = _string(data['public_id']);
     final tokenHash = _string(data['token_hash']);
-    await _establishSession(tokenHash);
     return GostAccountResult(
       publicId: publicId,
+      tokenHash: tokenHash,
       recoveryKey: _string(data['recovery_key']).isEmpty
           ? recoveryKey
           : _string(data['recovery_key']),
@@ -41,7 +42,7 @@ class GostAccountService {
       'public_id': publicId.trim().toUpperCase(),
       'pin': pin,
     });
-    await _establishSession(_string(data['token_hash']));
+    await establishSession(_string(data['token_hash']));
     return GostAccountResult(publicId: _string(data['public_id']));
   }
 
@@ -74,7 +75,7 @@ class GostAccountService {
     }
   }
 
-  Future<void> _establishSession(String tokenHash) async {
+  Future<void> establishSession(String tokenHash) async {
     if (tokenHash.isEmpty) {
       throw const GostAccountException(
         'Servern skapade ingen inloggningssession.',

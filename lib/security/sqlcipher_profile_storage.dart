@@ -383,6 +383,28 @@ class SqlCipherProfileStorage implements TransactionalGostKeyValueStore {
     }
   }
 
+  Future<Map<String, String>?> _readLegacyValuesIfPresent() async {
+    final raw = await _secureStorage.read(
+      key: ProfileScopedSecureStorage.storageContainerKey,
+    );
+    if (raw == null) return null;
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map) {
+      throw StateError('Legacy profile container is invalid.');
+    }
+    final container = Map<String, dynamic>.from(decoded);
+    if (!container.containsKey(blobName)) return null;
+    final legacy = ProfileScopedSecureStorage(
+      blobKey: _profileKey,
+      blobName: blobName,
+      storage: _secureStorage,
+    );
+    try {
+      return await legacy.readAll();
+    } finally {
+      await legacy.close();
+    }
+  }
   Future<void> _verifyIntegrity(Database database) async {
     final quick = await database.rawQuery('PRAGMA quick_check');
     if (quick.isEmpty ||

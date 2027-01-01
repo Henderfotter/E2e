@@ -1,8 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:gost/security/gost_key_value_store.dart';
+import 'package:gost/security/sqlcipher_profile_storage.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
 void main() {
@@ -62,5 +65,45 @@ void main() {
     }
     expect(wrongKeyRejected, isTrue);
     if (await file.exists()) await file.delete();
+  });
+  testWidgets('profile store migrates legacy records and fails closed on a wrong profile key', (_) async {
+    final profileKey = Uint8List.fromList(List<int>.generate(32, (i) => i + 17));
+    final wrongKey = Uint8List.fromList(List<int>.generate(32, (i) => i + 91));
+    final blobName = 'sqlcipher-integration-${DateTime.now().microsecondsSinceEpoch}';
+    final legacy = ProfileScopedSecureStorage(
+      blobKey: profileKey,
+      blobName: blobName,
+    );
+    await legacy.write(key: 'migration-check', value: 'preserve-this-record');
+    await legacy.write(key: 'conversation-record', value: 'ciphertext-only');
+    await legacy.close();
+
+    final store = SqlCipherProfileStorage(blobKey: profileKey, blobName: blobName);
+    expect(await store.read(key: 'migration-check'), 'preserve-this-record');
+    expect(await store.readAll(), <String, String>{
+      'migration-check': 'preserve-this-record',
+      'conversation-record': 'ciphertext-only',
+    });
+    await expectLater(
+      store.transaction(() async {
+        await store.write(key: 'ratchet-advance', value: 'not-committed');
+        await store.delete(key: 'migration-check');
+        throw StateError('rollback transaction');
+      }),
+      throwsStateError,
+    );
+    expect(await store.read(key: 'migration-check'), 'preserve-this-record');
+    expect(await store.read(key: 'ratchet-advance'), isNull);
+    await store.close();
+
+    final reopened = SqlCipherProfileStorage(blobKey: profileKey, blobName: blobName);
+    expect(await reopened.read(key: 'conversation-record'), 'ciphertext-only');
+    await reopened.close();
+
+    final wrongProfile = SqlCipherProfileStorage(blobKey: wrongKey, blobName: blobName);
+    await expectLater(wrongProfile.read(key: 'migration-check'), throwsA(anything));
+    await wrongProfile.close();
+    profileKey.fillRange(0, profileKey.length, 0);
+    wrongKey.fillRange(0, wrongKey.length, 0);
   });
 }

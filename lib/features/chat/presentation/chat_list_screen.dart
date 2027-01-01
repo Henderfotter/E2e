@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../theme/gost_theme.dart';
 import 'conversation_screen.dart';
 
@@ -63,7 +64,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                   const Spacer(),
                   _HeaderButton(icon: Icons.qr_code_2_rounded, onTap: () => _notice('QR-funktionen kommer i nästa steg.')),
                   const SizedBox(width: 9),
-                  _HeaderButton(icon: Icons.tune_rounded, onTap: () => _notice('Inställningar kommer i nästa steg.')),
+                  _HeaderButton(icon: Icons.logout_rounded, onTap: () async { await Supabase.instance.client.auth.signOut(); }),
                 ],
               ),
             ),

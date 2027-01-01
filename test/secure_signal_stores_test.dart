@@ -82,6 +82,30 @@ void main() {
     expect(await storage.read(key: 'session'), isNull);
   });
 
+  test('a trusted remote Signal identity cannot be silently replaced', () async {
+    await LibSignal.init();
+    final storage = _MemoryKeyValueStore();
+    final identityVault = SignalIdentityVault(keyValueStore: storage);
+    final stores = SecureSignalStores(
+      identityVault: identityVault,
+      keyValueStore: storage,
+    );
+    final address = ProtocolAddress(name: 'alice', deviceId: 1);
+    final first = PrivateKey.generate().getPublicKey();
+    final replacement = PrivateKey.generate().getPublicKey();
+
+    expect(await stores.saveIdentity(address, first), isTrue);
+    await expectLater(
+      stores.saveIdentity(address, replacement),
+      throwsStateError,
+    );
+    final saved = await stores.getIdentity(address);
+    expect(saved?.serialize(), first.serialize());
+    saved?.dispose();
+    first.dispose();
+    replacement.dispose();
+  });
+
   test('signed and Kyber pre-key stores support the IDs written by the manager', () async {
     await LibSignal.init();
     final storage = _MemoryKeyValueStore();

@@ -7,6 +7,7 @@ import 'package:gost/features/chat/data/signal_encrypted_database.dart';
 import 'package:gost/features/chat/data/signal_storage_keys.dart';
 import 'package:gost/features/chat/data/sqlcipher_signal_stores.dart';
 import 'package:gost/features/chat/data/signal_protocol_service.dart';
+import 'package:gost/features/chat/data/signal_operation_locks.dart';
 import 'package:libsignal/libsignal.dart';
 
 void main() {
@@ -75,10 +76,12 @@ void main() {
     final aliceProtocol = SignalProtocolService(
       localAddress: aliceAddress,
       stores: alice,
+      operationLocks: SignalOperationLocks(),
     );
     final bobProtocol = SignalProtocolService(
       localAddress: bobAddress,
       stores: bob,
+      operationLocks: SignalOperationLocks(),
     );
 
     // This verifies that Rust-to-Dart callbacks join the connection-scoped

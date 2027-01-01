@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import '../gost_key_value_store.dart';
+import '../sqlcipher_profile_storage.dart';
 
 /// Holds only the currently unlocked profile's storage key. The key is copied
 /// into a profile-scoped encrypted store and zeroed when the app locks.
@@ -31,7 +32,7 @@ class DuressProfileStorageContext {
   }) {
     clear();
     try {
-      _storage = ProfileScopedSecureStorage(
+      _storage = SqlCipherProfileStorage(
         blobKey: blobKey,
         blobName: storageBlobName,
       );

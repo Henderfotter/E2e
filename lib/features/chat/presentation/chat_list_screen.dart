@@ -71,7 +71,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
               padding: const EdgeInsets.fromLTRB(22, 3, 22, 20),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
-                  const Text('Dina samtal', style: TextStyle(fontSize: 29, fontWeight: FontWeight.w750, letterSpacing: -.8)),
+                  const Text('Dina samtal', style: TextStyle(fontSize: 29, fontWeight: FontWeight.w700, letterSpacing: -.8)),
                   const Spacer(),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -227,7 +227,7 @@ class _ChatTile extends StatelessWidget {
           ]),
           const SizedBox(width: 13),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(chat.name, style: const TextStyle(fontWeight: FontWeight.w750, fontSize: 14)),
+            Text(chat.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
             const SizedBox(height: 5),
             Text(chat.preview, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: GostTheme.muted, fontSize: 12)),
           ])),

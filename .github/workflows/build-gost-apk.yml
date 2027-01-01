@@ -84,6 +84,19 @@ jobs:
       - name: Run Flutter tests
         run: flutter test --reporter expanded
 
+      - name: Build unsigned Android debug APK for staging
+        if: github.ref == 'refs/heads/staging/gost-startup-fix' || github.head_ref == 'staging/gost-startup-fix'
+        run: flutter build apk --debug
+
+      - name: Upload staging debug APK
+        if: github.ref == 'refs/heads/staging/gost-startup-fix' || github.head_ref == 'staging/gost-startup-fix'
+        uses: actions/upload-artifact@v7
+        with:
+          name: gost-staging-debug-apk
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Configure persistent Android release signing
         if: github.ref != 'refs/heads/staging/gost-startup-fix' && github.head_ref != 'staging/gost-startup-fix'
         env:

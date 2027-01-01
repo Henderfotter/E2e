@@ -133,6 +133,9 @@ final class SignalEncryptedDatabase {
       return operation();
     }
     return _exclusive(() async {
+      if (_closed) {
+        throw const SignalStorageDatabaseException('Database is closed.');
+      }
       _database.execute('BEGIN IMMEDIATE;');
       try {
         final value = await runZoned(
@@ -285,7 +288,12 @@ final class SignalEncryptedDatabase {
         return Future<T>.error(error, stack);
       }
     }
-    return _exclusive(() => Future<T>.sync(operation));
+    return _exclusive(() {
+      if (_closed) {
+        throw const SignalStorageDatabaseException('Database is closed.');
+      }
+      return Future<T>.sync(operation);
+    });
   }
 
   Future<T> _exclusive<T>(Future<T> Function() operation) async {

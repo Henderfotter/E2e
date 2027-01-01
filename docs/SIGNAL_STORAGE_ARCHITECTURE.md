@@ -81,7 +81,7 @@ The complete `SessionBuilder` / `SessionCipher` operation must be serialized. Cu
 - [ ] Test one-time EC and Kyber consumption, last-resort Kyber replay rejection, identity-change rejection, and concurrent same-address operations.
 - [ ] Verify Android and iOS native builds and on-device storage, Keychain/Keystore, backup/restore, and crash recovery. Android JVM target mismatch was corrected and is being rechecked; iOS workflow is queued.
 
-`SignalProtocolService` now exists but is not yet wired into the chat UI or relay lifecycle. Until the remaining gates pass, no production E2E claim is made.
+`SignalStorageRuntime` is now opened after authentication and the chat surface is blocked if SQLCipher/platform key/rollback validation fails. `SignalProtocolService` still is not wired into conversation message flow or relay lifecycle. Until the remaining gates pass, no production E2E claim is made.
 
 ## Sources reviewed
 

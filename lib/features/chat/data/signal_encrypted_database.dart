@@ -26,6 +26,7 @@ final class SignalEncryptedDatabase {
   final Random _random = Random.secure();
   Future<void> _tail = Future<void>.value();
   bool _closed = false;
+  bool _transactionActive = false;
 
   static SignalEncryptedDatabase open({
     required String path,
@@ -129,14 +130,18 @@ final class SignalEncryptedDatabase {
         const SignalStorageDatabaseException('Database is closed.'),
       );
     }
-    if (identical(Zone.current[_transactionZoneKey], this)) {
-      return operation();
-    }
+    // libsignal crosses a Rust FFI callback boundary. Dart Zone values are
+    // not guaranteed to survive that boundary, so callback store operations
+    // must join the one active transaction through this connection-scoped
+    // flag. Signal protocol operations must be globally serialized while a
+    // transaction is active (see SignalOperationLocks).
+    if (_transactionActive) return operation();
     return _exclusive(() async {
       if (_closed) {
         throw const SignalStorageDatabaseException('Database is closed.');
       }
       _database.execute('BEGIN IMMEDIATE;');
+      _transactionActive = true;
       try {
         final value = await runZoned(
           operation,
@@ -151,6 +156,8 @@ final class SignalEncryptedDatabase {
           // Preserve the original operation/commit error.
         }
         rethrow;
+      } finally {
+        _transactionActive = false;
       }
     });
   }
@@ -281,7 +288,8 @@ final class SignalEncryptedDatabase {
         const SignalStorageDatabaseException('Database is closed.'),
       );
     }
-    if (identical(Zone.current[_transactionZoneKey], this)) {
+    if (_transactionActive ||
+        identical(Zone.current[_transactionZoneKey], this)) {
       try {
         return Future<T>.value(operation());
       } catch (error, stack) {

@@ -28,7 +28,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   void _send() {
     final text = _controller.text.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty) {\n      return;\n    }
     setState(() => _messages.add(ChatMessage(
       id: DateTime.now().microsecondsSinceEpoch.toString(),
       text: text,

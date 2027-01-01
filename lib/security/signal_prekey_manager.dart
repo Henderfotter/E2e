@@ -188,7 +188,7 @@ class SignalPreKeyManager {
               .toSet();
 
           final parsedSigned = SignedPreKeyRecord.deserialize(
-            bytes: base64Decode(signedRecord!),
+            bytes: base64Decode(signedRecord),
           );
           try {
             if (parsedSigned.id() != signedId ||
@@ -202,7 +202,7 @@ class SignalPreKeyManager {
             parsedSigned.dispose();
           }
           final parsedKyber = KyberPreKeyRecord.deserialize(
-            bytes: base64Decode(kyberRecord!),
+            bytes: base64Decode(kyberRecord),
           );
           try {
             final kyberPublic = parsedKyber.getPublicKey();

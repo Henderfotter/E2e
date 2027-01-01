@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gost/features/chat/data/signal_encrypted_database.dart';
 import 'package:gost/features/chat/data/signal_storage_keys.dart';
 import 'package:gost/features/chat/data/sqlcipher_signal_stores.dart';
+import 'package:gost/features/chat/data/signal_protocol_service.dart';
 import 'package:libsignal/libsignal.dart';
 
 void main() {
@@ -71,52 +72,32 @@ void main() {
       kyberPreKeySignature: bobKyberPreKey.signature(),
     );
 
-    final builder = SessionBuilder(
+    final aliceProtocol = SignalProtocolService(
       localAddress: aliceAddress,
-      sessionStore: alice.sessions,
-      identityKeyStore: alice.identities,
+      stores: alice,
+    );
+    final bobProtocol = SignalProtocolService(
+      localAddress: bobAddress,
+      stores: bob,
     );
 
-    // This transaction-zone assertion is important: all Rust-to-Dart store
-    // callbacks must participate in the surrounding durable transaction.
-    await aliceDb
-        .runInTransaction(() => builder.processPreKeyBundle(bobAddress, bundle))
-        .timeout(const Duration(seconds: 15));
+    // This verifies that Rust-to-Dart callbacks join the connection-scoped
+    // transaction and that the complete protocol operation commits atomically.
+    await aliceProtocol.establishSession(bobAddress, bundle);
 
     expect(await alice.sessions.containsSession(bobAddress), isTrue);
     expect(await alice.identities.getIdentity(bobAddress), isNotNull);
 
-    final aliceCipher = SessionCipher(
-      localAddress: aliceAddress,
-      sessionStore: alice.sessions,
-      identityKeyStore: alice.identities,
-      preKeyStore: alice.preKeys,
-      signedPreKeyStore: alice.signedPreKeys,
-      kyberPreKeyStore: alice.kyberPreKeys,
-    );
-    final bobCipher = SessionCipher(
-      localAddress: bobAddress,
-      sessionStore: bob.sessions,
-      identityKeyStore: bob.identities,
-      preKeyStore: bob.preKeys,
-      signedPreKeyStore: bob.signedPreKeys,
-      kyberPreKeyStore: bob.kyberPreKeys,
-    );
-
     const message = 'durable Signal storage round-trip';
-    final encrypted = await aliceDb
-        .runInTransaction(
-          () => aliceCipher.encrypt(
-            bobAddress,
-            Uint8List.fromList(utf8.encode(message)),
-          ),
-        )
-        .timeout(const Duration(seconds: 15));
+    final encrypted = await aliceProtocol.encrypt(
+      bobAddress,
+      Uint8List.fromList(utf8.encode(message)),
+    ).timeout(const Duration(seconds: 15));
 
     expect(encrypted.isPreKeyMessage, isTrue);
 
-    final plaintext = await bobDb
-        .runInTransaction(() => bobCipher.decrypt(aliceAddress, encrypted))
+    final plaintext = await bobProtocol
+        .decrypt(aliceAddress, encrypted)
         .timeout(const Duration(seconds: 15));
 
     expect(utf8.decode(plaintext), message);

@@ -14,8 +14,8 @@ final class SignalProtocolService {
   SignalProtocolService({
     required this.localAddress,
     required this.stores,
-    SignalOperationLocks? operationLocks,
-  }) : _operationLocks = operationLocks ?? SignalOperationLocks();
+    required SignalOperationLocks operationLocks,
+  }) : _operationLocks = operationLocks;
 
   final ProtocolAddress localAddress;
   final SqlCipherSignalStores stores;

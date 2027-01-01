@@ -2,9 +2,13 @@
 
 ## Status
 
-The profile-scoped vault currently stores one AES-256-GCM authenticated envelope per profile, inside the Android vault file protected by the hardware-backed Android Keystore device secret. `ProfileScopedSecureStorage` now supports an account-wide transaction callback: Signal store callbacks stage changes in memory and persist one complete authenticated envelope at commit. Exceptions discard staged changes. `SignalMessagingService` requires this transactional interface and fails closed if a non-transactional store is supplied. Local identity creation, pre-key pool creation and post-restore pre-key rotation also run through the transaction coordinator. A previously saved remote identity key cannot be silently replaced; a changed key requires an explicit verification/recovery path.
+`SqlCipherProfileStorage` is now the active Android profile store. It uses `sqflite_sqlcipher` 3.4.1 (SQLCipher 4.x), a separate database per opaque vault profile, and a random 256-bit database key. That key is authenticated-encrypted with the unlocked profile key and its wrapped form is held in Android Keystore-backed secure storage. The SQLCipher files are created under Android `noBackupFilesDir`; the vault reset path removes those files and wrapped-key metadata only after the vault itself has been deleted.
 
-This is an interim atomicity improvement, **not SQLCipher** and not a completed database migration. It still rewrites the profile envelope for each committed Signal operation and does not provide database-level query isolation. The SQLCipher migration below remains a separate production hardening item. Do not claim cloud backup or rollback protection is complete.
+Existing AES-256-GCM profile envelopes are migrated transactionally into SQLCipher. The migration keeps the old envelope until the new database has been committed, closed, reopened with its wrapped key, and passed SQLite and SQLCipher integrity checks. Missing database files, missing key metadata, wrong keys, and malformed legacy data fail closed; startup must not silently generate a replacement Signal identity. A migration-complete marker makes interrupted migration restartable.
+
+Signal identity creation, pre-key pool creation, restore-time pre-key rotation, peer identity pinning, session establishment, encryption and decryption use the account-wide transaction coordinator. Existing remote identity keys cannot be replaced implicitly. Startup also deserializes and checks the IDs of retained one-time, signed and Kyber pre-key records.
+
+**Verification gate:** the SQLCipher Android integration test and CI build must pass before this change is considered validated. Backup rollback protection, tested end-to-end backup/restore, and independent security review are not implemented by this change.
 
 ## Requirements
 

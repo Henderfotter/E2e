@@ -226,11 +226,11 @@ class SqlCipherProfileStorage implements TransactionalGostKeyValueStore {
   }
 
   Future<void> _configure(Database db) async {
-    await db.execute('PRAGMA cipher_memory_security = ON');
-    await db.execute('PRAGMA secure_delete = ON');
-    await db.execute('PRAGMA foreign_keys = ON');
-    await db.execute('PRAGMA journal_mode = DELETE');
-    await db.execute('PRAGMA synchronous = FULL');
+    await db.rawQuery('PRAGMA cipher_memory_security = ON');
+    await db.rawQuery('PRAGMA secure_delete = ON');
+    await db.rawQuery('PRAGMA foreign_keys = ON');
+    await db.rawQuery('PRAGMA journal_mode = DELETE');
+    await db.rawQuery('PRAGMA synchronous = FULL');
   }
 
   Future<Database> _openAndValidate() async {

@@ -19,7 +19,6 @@ final class SignalEncryptedDatabase {
     this._recordCipher,
   );
 
-  static final Object _transactionZoneKey = Object();
 
   final Database _database;
   final Aes256GcmSiv _recordCipher;
@@ -121,9 +120,8 @@ final class SignalEncryptedDatabase {
 
   /// Runs the full asynchronous Signal operation in one SQLite transaction.
   ///
-  /// Store calls made from this Dart async zone share the same transaction.
-  /// Calls outside it are queued behind the transaction and execute in their
-  /// own durable SQLite autocommit operation.
+  /// Store callbacks join the connection-scoped active transaction. Calls
+  /// outside a transaction are queued and execute as durable autocommit work.
   Future<T> runInTransaction<T>(Future<T> Function() operation) {
     if (_closed) {
       return Future<T>.error(
@@ -143,10 +141,7 @@ final class SignalEncryptedDatabase {
       _database.execute('BEGIN IMMEDIATE;');
       _transactionActive = true;
       try {
-        final value = await runZoned(
-          operation,
-          zoneValues: {_transactionZoneKey: this},
-        );
+        final value = await operation();
         _database.execute('COMMIT;');
         return value;
       } catch (_) {
@@ -288,8 +283,7 @@ final class SignalEncryptedDatabase {
         const SignalStorageDatabaseException('Database is closed.'),
       );
     }
-    if (_transactionActive ||
-        identical(Zone.current[_transactionZoneKey], this)) {
+    if (_transactionActive) {
       try {
         return Future<T>.value(operation());
       } catch (error, stack) {

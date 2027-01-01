@@ -44,7 +44,9 @@ class SqlCipherProfileStorage implements TransactionalGostKeyValueStore {
 
   Future<T> _withLock<T>(Future<T> Function() action) {
     final context = Zone.current[_transactionZoneKey];
-    if (context is _SqlTransactionContext && identical(context.owner, this)) {
+    if (context is _SqlTransactionContext &&
+        context.active &&
+        identical(context.owner, this)) {
       return action();
     }
     final lockKey = 'sqlcipher/$blobName';
@@ -578,12 +580,17 @@ class SqlCipherProfileStorage implements TransactionalGostKeyValueStore {
     return _withLock(() async {
       final database = await _openDatabase();
       return database.transaction((txn) async {
-        return runZoned(
-          action,
-          zoneValues: <Object, Object>{
-            _transactionZoneKey: _SqlTransactionContext(this, txn),
-          },
-        );
+        final transactionContext = _SqlTransactionContext(this, txn);
+        try {
+          return await runZoned(
+            action,
+            zoneValues: <Object, Object>{
+              _transactionZoneKey: transactionContext,
+            },
+          );
+        } finally {
+          transactionContext.active = false;
+        }
       });
     });
   }
@@ -618,8 +625,9 @@ class SqlCipherProfileStorage implements TransactionalGostKeyValueStore {
 }
 
 class _SqlTransactionContext {
-  const _SqlTransactionContext(this.owner, this.executor);
+  _SqlTransactionContext(this.owner, this.executor);
 
   final SqlCipherProfileStorage owner;
   final DatabaseExecutor executor;
+  bool active = true;
 }

@@ -22,11 +22,11 @@ public class GostDeviceMarkerPlugin: NSObject, FlutterPlugin {
       guard
         let arguments = call.arguments as? [String: Any],
         let value = arguments["value"] as? String,
-        value.range(of: "^[A-Za-z0-9_-]{43}$", options: .regularExpression) != nil
+        value.range(of: "^[PA]:[A-Za-z0-9_-]{43}$", options: .regularExpression) != nil
       else {
         result(FlutterError(
           code: "invalid_marker",
-          message: "Expected a 32-byte base64url marker.",
+          message: "Expected a provisioning/active prefix and 32-byte base64url marker.",
           details: nil
         ))
         return

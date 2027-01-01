@@ -18,6 +18,32 @@ CREATE INDEX IF NOT EXISTS signal_identity_history_latest
 ALTER TABLE public.signal_identity_history ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.signal_identity_history FROM anon, authenticated;
 
+-- Seed a verifiable first checkpoint for devices that were already published
+-- before this migration. This preserves the existing identity as history entry 1.
+INSERT INTO public.signal_identity_history(
+  user_id, sequence, identity_key, previous_hash, entry_hash
+)
+SELECT
+  d.user_id,
+  1,
+  d.identity_key,
+  '',
+  pg_catalog.encode(
+    extensions.digest(
+      pg_catalog.convert_to(
+        'gost-signal-identity-v1' || E'\\n' ||
+        d.user_id || E'\\n' ||
+        '1' || E'\\n' ||
+        d.identity_key || E'\\n',
+        'UTF8'
+      ),
+      'sha256'
+    ),
+    'hex'
+  )
+FROM public.devices d
+ON CONFLICT (user_id, sequence) DO NOTHING;
+
 CREATE OR REPLACE FUNCTION public.reject_signal_identity_history_mutation()
 RETURNS trigger
 LANGUAGE plpgsql

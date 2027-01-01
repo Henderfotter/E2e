@@ -106,7 +106,7 @@ void main() {
       SignalIdentityHistoryEntry(
         sequence: 2,
         identityKey: entries.last.identityKey,
-        previousHash: '0' * 64,
+        previousHash: List<String>.filled(64, '0').join(),
         entryHash: entries.last.entryHash,
       ),
     ];

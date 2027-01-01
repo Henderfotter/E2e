@@ -39,6 +39,7 @@ class SqlCipherProfileStorage implements TransactionalGostKeyValueStore {
 
   Future<void> _tail = Future<void>.value();
   Future<Database>? _databaseFuture;
+  Future<void>? _closeFuture;
   bool _closed = false;
 
   Future<T> _withLock<T>(Future<T> Function() action) {
@@ -588,9 +589,16 @@ class SqlCipherProfileStorage implements TransactionalGostKeyValueStore {
   }
 
   @override
-  Future<void> close() async {
-    if (_closed) return;
+  Future<void> close() {
+    final existing = _closeFuture;
+    if (existing != null) return existing;
     _closed = true;
+    final closing = _closeAndWipe();
+    _closeFuture = closing;
+    return closing;
+  }
+
+  Future<void> _closeAndWipe() async {
     try {
       await _tail;
       final future = _databaseFuture;
@@ -605,7 +613,6 @@ class SqlCipherProfileStorage implements TransactionalGostKeyValueStore {
 
   @override
   void dispose() {
-    if (_closed) return;
     unawaited(close().catchError((_) {}));
   }
 }

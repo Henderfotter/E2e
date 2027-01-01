@@ -3,7 +3,6 @@ import 'dart:typed_data';
 import 'package:libsignal/libsignal.dart';
 
 import 'signal_operation_locks.dart';
-import 'signal_encrypted_database.dart';
 import 'sqlcipher_signal_stores.dart';
 
 /// The only supported entry point for Signal session establishment,

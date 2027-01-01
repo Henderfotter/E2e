@@ -1,7 +1,10 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gost/theme/gost_theme.dart';
 import 'package:gost/features/chat/data/gost_relay_service.dart';
+import 'package:libsignal/libsignal.dart';
 
 void main() {
   relayModelTests();
@@ -47,17 +50,48 @@ void relayModelTests() {
       expect(bundle.oneTimePreKey, isNull);
     });
 
-    test('relay envelope parses UTC timestamps', () {
+    test('typed Signal ciphertext round-trips with its message type', () {
+      final original = RelayCiphertext.fromSignalMessage(
+        CiphertextMessage(
+          type: CiphertextMessageType.signal,
+          ciphertext: Uint8List.fromList([1, 2]),
+        ),
+      );
+
+      expect(original.toWire(), 'gost-signal-v1:2:AQI');
+      final decoded = RelayCiphertext.fromWire(original.toWire());
+      expect(decoded.message.type, CiphertextMessageType.signal);
+      expect(decoded.message.ciphertext, orderedEquals([1, 2]));
+    });
+
+    test('relay ciphertext rejects libsignal plaintext-content messages', () {
+      final plaintextContent = CiphertextMessage(
+        type: CiphertextMessageType.plaintextContent,
+        ciphertext: Uint8List.fromList([65, 66]),
+      );
+
+      expect(
+        () => RelayCiphertext.fromSignalMessage(plaintextContent),
+        throwsA(isA<GostRelayException>()),
+      );
+      expect(
+        () => RelayCiphertext.fromWire('gost-signal-v1:8:QUI'),
+        throwsA(isA<GostRelayException>()),
+      );
+    });
+
+    test('relay envelope parses typed ciphertext and UTC timestamps', () {
       final envelope = RelayEnvelope.fromJson({
         'id': 'message-id',
         'sender_id': 'sender-id',
         'recipient_id': 'recipient-id',
-        'ciphertext': 'opaque-ciphertext',
+        'ciphertext': 'gost-signal-v1:3:AQI',
         'created_at': '2027-01-01T10:00:00+01:00',
       });
       expect(envelope.senderId, 'sender-id');
       expect(envelope.recipientId, 'recipient-id');
-      expect(envelope.ciphertext, 'opaque-ciphertext');
+      expect(envelope.ciphertext.message.type, CiphertextMessageType.preKey);
+      expect(envelope.ciphertext.message.ciphertext, orderedEquals([1, 2]));
       expect(envelope.createdAt, DateTime.utc(2027, 1, 1, 9));
     });
   });

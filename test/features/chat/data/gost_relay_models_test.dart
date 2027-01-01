@@ -1,4 +1,7 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:libsignal/libsignal.dart';
 import 'package:gost/features/chat/data/gost_relay_service.dart';
 
 void main() {
@@ -82,11 +85,21 @@ void main() {
       'id': 'message-id',
       'sender_id': 'sender-id',
       'recipient_id': 'recipient-id',
-      'ciphertext': 'opaque-ciphertext',
+      'ciphertext': 'gost-signal-v1:2:AQI',
       'created_at': '2027-01-01T10:00:00+01:00',
     });
 
+    expect(envelope.ciphertext.message.type, CiphertextMessageType.signal);
+    expect(envelope.ciphertext.message.ciphertext, orderedEquals([1, 2]));
     expect(envelope.createdAt.isUtc, isTrue);
     expect(envelope.createdAt.toIso8601String(), '2027-01-01T09:00:00.000Z');
+  });
+
+  test('rejects explicit plaintext-content Signal message type', () {
+    final plaintext = CiphertextMessage(
+      type: CiphertextMessageType.plaintextContent,
+      ciphertext: Uint8List.fromList([65]),
+    );
+    expect(() => RelayCiphertext.fromSignalMessage(plaintext), throwsA(isA<GostRelayException>()));
   });
 }

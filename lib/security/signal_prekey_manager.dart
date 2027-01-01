@@ -127,6 +127,47 @@ class SignalPreKeyManager {
               manifestIds.any((id) => id < 1)) {
             throw StateError('Saved one-time pre-key IDs are invalid.');
           }
+
+          // Validate every private record still present. A missing one-time
+          // record is expected after libsignal has consumed it; malformed or
+          // mismatched records are corruption and must not be regenerated.
+          for (final id in manifestIds) {
+            final encodedRecord = await _storage.read(
+              key: '$_oneTimePreKeyPrefix$id',
+            );
+            if (encodedRecord == null) continue;
+            final record = PreKeyRecord.deserialize(
+              bytes: base64Decode(encodedRecord),
+            );
+            try {
+              if (record.id() != id) {
+                throw StateError('A saved one-time pre-key has the wrong ID.');
+              }
+            } finally {
+              record.dispose();
+            }
+          }
+          final parsedSigned = SignedPreKeyRecord.deserialize(
+            bytes: base64Decode(signedRecord),
+          );
+          try {
+            if (parsedSigned.id() != signedId) {
+              throw StateError('The saved signed pre-key has the wrong ID.');
+            }
+          } finally {
+            parsedSigned.dispose();
+          }
+          final parsedKyber = KyberPreKeyRecord.deserialize(
+            bytes: base64Decode(kyberRecord),
+          );
+          try {
+            if (parsedKyber.id() != kyberId) {
+              throw StateError('The saved Kyber pre-key has the wrong ID.');
+            }
+          } finally {
+            parsedKyber.dispose();
+          }
+
           await _cleanupOldPreKeys(
             allowedOneTimeIds: allowedIds,
             signedId: signedId,

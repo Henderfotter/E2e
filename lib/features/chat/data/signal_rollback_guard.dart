@@ -35,10 +35,11 @@ final class SignalRollbackGuard {
   final SignalRollbackMarkerStore _store;
   final Random _random;
 
-  /// Creates a marker only when no database exists.
+  /// Begins or validates install-marker provisioning before opening SQLCipher.
   ///
-  /// If the database was restored but the platform-excluded marker was not,
-  /// startup is refused instead of resuming the old ratchet state.
+  /// A P (provisioning) marker is safe to resume only because the runtime is
+  /// not returned to callers until [markActive] succeeds. An A (active) marker
+  /// with a missing database is treated as data loss and fails closed.
   Future<void> verifyOrCreate({required bool databaseExists}) async {
     final existing = await _store.read();
     if (existing == null) {
@@ -48,10 +49,7 @@ final class SignalRollbackGuard {
           'missing. Refusing to resume restored ratchet state.',
         );
       }
-
-      final marker = base64UrlEncode(
-        List<int>.generate(32, (_) => _random.nextInt(256)),
-      ).replaceAll('=', '');
+      final marker = 'P:${_newToken()}';
       await _store.write(marker);
       if (await _store.read() != marker) {
         throw const SignalRollbackException(
@@ -61,21 +59,68 @@ final class SignalRollbackGuard {
       return;
     }
 
-    if (!databaseExists) {
-      throw const SignalRollbackException(
-        'Device-local rollback marker exists but the Signal database is '
-        'missing. Refusing to silently initialize a fresh ratchet state.',
-      );
-    }
-
-    try {
-      final decoded = base64Url.decode(base64Url.normalize(existing));
-      if (decoded.length != 32) throw const FormatException();
-    } on FormatException {
+    final parsed = _parse(existing);
+    if (parsed == null) {
       throw const SignalRollbackException(
         'Device-local rollback marker is malformed.',
       );
     }
+    if (parsed.$1 == 'A' && !databaseExists) {
+      throw const SignalRollbackException(
+        'Active rollback marker exists but the Signal database is missing. '
+        'Refusing to silently initialize a fresh ratchet state.',
+      );
+    }
+  }
+
+  /// Marks the database active only after SQLCipher has opened and verified it.
+  ///
+  /// This makes a crash during first-install provisioning recoverable: a P
+  /// marker with no database can resume initialization, while an A marker with
+  /// no database is a fail-closed data-loss condition.
+  Future<void> markActive({required bool databaseExists}) async {
+    if (!databaseExists) {
+      throw const SignalRollbackException(
+        'Cannot activate rollback marker before the Signal database exists.',
+      );
+    }
+    final existing = await _store.read();
+    if (existing == null) {
+      throw const SignalRollbackException(
+        'Device-local rollback marker disappeared during initialization.',
+      );
+    }
+    final parsed = _parse(existing);
+    if (parsed == null) {
+      throw const SignalRollbackException(
+        'Device-local rollback marker is malformed.',
+      );
+    }
+    if (parsed.$1 == 'A') return;
+
+    final active = 'A:${parsed.$2}';
+    await _store.write(active);
+    if (await _store.read() != active) {
+      throw const SignalRollbackException(
+        'Active rollback marker could not be verified after writing.',
+      );
+    }
+  }
+
+  String _newToken() => base64UrlEncode(
+        List<int>.generate(32, (_) => _random.nextInt(256)),
+      ).replaceAll('=', '');
+
+  (String, String)? _parse(String value) {
+    final match = RegExp(r'^([PA]):([A-Za-z0-9_-]{43})$').firstMatch(value);
+    if (match == null) return null;
+    try {
+      final decoded = base64Url.decode(base64Url.normalize(match.group(2)!));
+      if (decoded.length != 32) return null;
+    } on FormatException {
+      return null;
+    }
+    return (match.group(1)!, match.group(2)!);
   }
 }
 

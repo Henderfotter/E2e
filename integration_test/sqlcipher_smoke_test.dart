@@ -71,7 +71,8 @@ void main() {
     expect(wrongKeyRejected, isTrue);
     if (await file.exists()) await file.delete();
   });
-  testWidgets('profile store migrates legacy records and fails closed on a wrong profile key', (_) async {
+  testWidgets('profile store migrates Signal identity and prekeys and fails closed on a wrong profile key', (_) async {
+    await LibSignal.init();
     final profileKey = Uint8List.fromList(List<int>.generate(32, (i) => i + 17));
     final wrongKey = Uint8List.fromList(List<int>.generate(32, (i) => i + 91));
     final blobName = 'sqlcipher-integration-${DateTime.now().microsecondsSinceEpoch}';
@@ -79,11 +80,22 @@ void main() {
       blobKey: profileKey,
       blobName: blobName,
     );
+    final legacyIdentity = SignalIdentityVault(keyValueStore: legacy);
+    await legacyIdentity.initialize();
+    final legacyPreKeys = SignalPreKeyManager(keyValueStore: legacy);
+    await legacyPreKeys.initialize(identityVault: legacyIdentity);
+    final expectedPublicBundle = jsonEncode(legacyPreKeys.publicBundle);
     await legacy.write(key: 'migration-check', value: 'preserve-this-record');
     await legacy.write(key: 'conversation-record', value: 'ciphertext-only');
+    legacyIdentity.dispose();
     await legacy.close();
 
     final store = SqlCipherProfileStorage(blobKey: profileKey, blobName: blobName);
+    final migratedIdentity = SignalIdentityVault(keyValueStore: store);
+    await migratedIdentity.initialize();
+    final migratedPreKeys = SignalPreKeyManager(keyValueStore: store);
+    await migratedPreKeys.initialize(identityVault: migratedIdentity);
+    expect(jsonEncode(migratedPreKeys.publicBundle), expectedPublicBundle);
     expect(await store.read(key: 'migration-check'), 'preserve-this-record');
     expect(await store.readAll(), <String, String>{
       'migration-check': 'preserve-this-record',
@@ -99,6 +111,7 @@ void main() {
     );
     expect(await store.read(key: 'migration-check'), 'preserve-this-record');
     expect(await store.read(key: 'ratchet-advance'), isNull);
+    migratedIdentity.dispose();
     await store.close();
 
     final reopened = SqlCipherProfileStorage(blobKey: profileKey, blobName: blobName);

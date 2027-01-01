@@ -227,6 +227,7 @@ class _DuressBootstrapGateState extends State<DuressBootstrapGate> {
             result.dispose();
             throw StateError('The profile storage key is unavailable.');
           }
+          await DuressProfileStorageContext.instance.clearAndWait();
           DuressProfileStorageContext.instance.activate(
             blobKey: blobKey,
             storageBlobName: storageBlobName,

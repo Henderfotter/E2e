@@ -104,7 +104,7 @@ PreKeyBundle _bundle(Map<String, dynamic> data) {
   );
 }
 
-class _MemoryKeyValueStore implements GostKeyValueStore {
+class _MemoryKeyValueStore implements TransactionalGostKeyValueStore {
   final Map<String, String> values = {};
 
   @override
@@ -131,6 +131,19 @@ class _MemoryKeyValueStore implements GostKeyValueStore {
     this.values
       ..clear()
       ..addAll(values);
+  }
+
+  @override
+  Future<T> transaction<T>(Future<T> Function() action) async {
+    final snapshot = Map<String, String>.from(values);
+    try {
+      return await action();
+    } catch (_) {
+      values
+        ..clear()
+        ..addAll(snapshot);
+      rethrow;
+    }
   }
 
   @override

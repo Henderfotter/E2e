@@ -7,9 +7,22 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  supabase_flutter: ^2.10.3
+  libsignal: ^9.1.1
+  http: ^1.3.0
+  sqlite3: 3.9.5
+  flutter_secure_storage: 11.2.0
+  path_provider: ^2.1.5
+  gost_device_marker:
+    path: packages/gost_device_marker
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
 flutter:
   uses-material-design: true
+
+hooks:
+  user_defines:
+    sqlite3:
+      source: sqlcipher4

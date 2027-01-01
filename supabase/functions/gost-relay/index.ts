@@ -161,6 +161,8 @@ Deno.serve(async (req: Request) => {
         return reply(400, { error: "Invalid ciphertext envelope." });
       }
       if (body.recipient_id === userId) return reply(400, { error: "Cannot send a message to yourself." });
+      // Opportunistic retention cleanup complements the scheduled database job.
+      await admin.from("messages").delete().lte("expires_at", new Date().toISOString());
       const { error } = await admin.from("messages").insert({
         id: body.id,
         sender_id: userId,

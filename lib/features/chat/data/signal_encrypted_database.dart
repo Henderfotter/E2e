@@ -104,7 +104,8 @@ final class SignalEncryptedDatabase {
     _database.execute('''
       CREATE TABLE IF NOT EXISTS signal_metadata (
         metadata_key TEXT PRIMARY KEY NOT NULL,
-        metadata_value BLOB NOT NULL
+        nonce BLOB NOT NULL,
+        sealed_value BLOB NOT NULL
       ) WITHOUT ROWID;
     ''');
     _database.execute('''
@@ -221,23 +222,35 @@ final class SignalEncryptedDatabase {
   Future<Uint8List?> getMetadata(String key) =>
       _withDatabase(() {
         final rows = _database.select(
-          'SELECT metadata_value FROM signal_metadata WHERE metadata_key = ?;',
+          'SELECT nonce, sealed_value FROM signal_metadata WHERE metadata_key = ?;',
           [key],
         );
         if (rows.isEmpty) return null;
-        return Uint8List.fromList(rows.first['metadata_value'] as Uint8List);
+        final row = rows.first;
+        return _recordCipher.decrypt(
+          ciphertext: row['sealed_value'] as Uint8List,
+          nonce: row['nonce'] as Uint8List,
+          associatedData: _associatedData('metadata', key),
+        );
       });
 
   Future<void> putMetadata(String key, List<int> value) =>
       _withDatabase(() {
+        final nonce = List<int>.generate(12, (_) => _random.nextInt(256));
+        final sealed = _recordCipher.encrypt(
+          plaintext: value,
+          nonce: nonce,
+          associatedData: _associatedData('metadata', key),
+        );
         _database.execute(
           '''
-          INSERT INTO signal_metadata(metadata_key, metadata_value)
-          VALUES (?, ?)
+          INSERT INTO signal_metadata(metadata_key, nonce, sealed_value)
+          VALUES (?, ?, ?)
           ON CONFLICT(metadata_key) DO UPDATE SET
-            metadata_value = excluded.metadata_value;
+            nonce = excluded.nonce,
+            sealed_value = excluded.sealed_value;
           ''',
-          [key, Uint8List.fromList(value)],
+          [key, Uint8List.fromList(nonce), sealed],
         );
       });
 

@@ -5,7 +5,9 @@
 
 ## Implemented foundation (not a completed store)
 
-The branch now pins the initial storage dependencies in `pubspec.yaml` and enables the sqlite3 SQLCipher 4 native-asset hook. CI was moved from Flutter 3.38.4 to Flutter 3.50.4 after the former toolchain's pinned `meta` version made sqlite3 3.9.5 (which requires `hooks` 2.2 / `record_use` 1.x) impossible to resolve. It also contains `SignalStorageKeyProvider`, which provisions independent 32-byte database and record-sealing keys through `flutter_secure_storage`. Android uses Keystore-backed RSA-OAEP key wrapping with AES-GCM data encryption (compatible with the app's API 24 floor); iOS uses a non-synchronizable `first_unlock_this_device` Keychain item.
+The branch now pins `sqlite3` 3.9.5 and `flutter_secure_storage` 11.2.0 in `pubspec.yaml` and enables the sqlite3 SQLCipher 4 native-asset hook. CI was moved from Flutter 3.38.4 to Flutter 3.50.4 after the former toolchain's pinned `meta` version made sqlite3 3.9.5 (which requires `hooks` 2.2 / `record_use` 1.x) impossible to resolve. It also contains `SignalStorageKeyProvider`, which provisions independent 32-byte database and record-sealing keys through `flutter_secure_storage`. Android uses Keystore-backed RSA-OAEP key wrapping with AES-GCM data encryption (compatible with the app's API 24 floor); iOS uses a non-synchronizable `first_unlock_this_device` Keychain item.
+
+The branch also contains `SignalEncryptedDatabase`: it applies the SQLCipher key before schema access, checks `PRAGMA cipher_version`, authenticates the key by reading the schema, sets WAL plus `synchronous=FULL`, and encrypts every record and metadata value with libsignal AES-256-GCM-SIV. Record AAD binds the ciphertext to its store and exact key. It has a zone-scoped transaction runner and a durable Kyber replay-tuple table. The six adapter classes are now present in `sqlcipher_signal_stores.dart`, including one-time versus last-resort Kyber handling.
 
 The key provider deliberately fails closed if either key is missing or malformed, rather than silently generating replacement keys. Unit tests cover provisioning, repeat reads, partial provisioning, and malformed values. This is only key lifecycle groundwork: the SQLCipher database, record sealing, six store adapters, durable transaction scope, and non-backed-up rollback marker are not implemented yet. Do not treat the dependency declaration or key provider as proof that SQLCipher is loaded or that Signal records are protected.
 
@@ -19,7 +21,7 @@ That example is useful for understanding the callback contract and restart behav
 
 The following combination is the current implementation candidate, subject to a clean dependency resolution and Android/iOS build spike before it is added to the app:
 
-- **Database and transactions:** Drift over `NativeDatabase` (`drift/native.dart`) using SQLite. Drift documents `NativeDatabase` as its recommended FFI implementation for Android and iOS and provides transaction/migration support.
+- **Database and transactions:** direct `sqlite3` FFI connection using the package's native-asset build hook. The current implementation owns the SQLCipher connection and schema directly; it does not use Drift.
 - **Database encryption:** `sqlite3` 3.x with its SQLCipher 4 build hook:
   
   ```yaml
@@ -67,7 +69,7 @@ The complete `SessionBuilder` / `SessionCipher` operation must be serialized per
 
 ## Blocking validation gates before implementation
 
-- [ ] Resolve Drift 2.36.x, sqlite3 3.9.x/SQLCipher hook and flutter_secure_storage versions with the project's actual Flutter stable toolchain.
+- [ ] Resolve sqlite3 3.9.x/SQLCipher hook and flutter_secure_storage versions with the project's actual Flutter stable toolchain.
 - [ ] Prove SQLCipher is the library actually loaded on Android and iOS; assert that a wrong key cannot open the database.
 - [ ] Prove encrypted database and sealed record blobs contain no plaintext serialized Signal material.
 - [ ] Prove the platform key is not stored in ordinary preferences/files and cannot be restored onto a different device.

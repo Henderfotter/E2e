@@ -14,11 +14,11 @@ Gost is a privacy-focused chat app being rebuilt with Flutter and Supabase.
 ## Not implemented yet
 
 - The chat list and conversation screen still use local demo data.
-- A typed, authenticated Flutter transport client now models the relay's public Signal bundle, encrypted message envelope, inbox, and acknowledgement endpoints. Contract-level serialization tests cover the public bundle and envelope formats.
+- A typed, authenticated Flutter transport client now models the relay's public Signal bundle, encrypted message envelope, inbox, and acknowledgement endpoints. Outbound messages require a typed libsignal ciphertext object and use a versioned wire frame; libsignal's explicit plaintext-content message type is rejected. Contract tests cover framing and rejection. This is a guard against accidental raw-string sends, not proof that arbitrary caller-supplied bytes were cryptographically produced.
 - The transport client is not yet wired into the screens or a Signal implementation. The Flutter app does not yet generate/persist Signal identity and prekeys, establish Signal sessions, or encrypt/decrypt messages.
 - The Flutter transport now calls the authenticated `gost-relay` subroutes directly over HTTPS using the current Supabase session. It supports public Signal bundle publication/retrieval, ciphertext inbox/send, and acknowledgement. This is transport only; it is not wired into the screens or a Signal implementation.
 - The repository's `libsignal-github-apk-build.zip` contains the Dart/Rust bridge source matching upstream `libsignal` 9.1.1. The app now declares that package and initializes its native library at startup. The package is AGPL-3.0; distribution and third-party notice obligations need review before release.
-- Production end-to-end encryption, durable encrypted stores for all six Signal store interfaces, serialized ratchet transactions, identity verification, multi-device recovery, and interoperability/security testing remain outstanding.
+- Production end-to-end encryption, durable encrypted stores for all six Signal store interfaces, serialized ratchet transactions, identity verification, multi-device recovery, and interoperability/security testing remain outstanding. The typed relay wrapper does not activate encryption or prove ciphertext provenance.
 
 ## Security status
 

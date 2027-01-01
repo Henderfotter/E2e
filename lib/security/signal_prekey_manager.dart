@@ -121,17 +121,18 @@ class SignalPreKeyManager {
               throw StateError('Saved one-time pre-key public material is invalid.');
             }
           }
-          final allowedIds = manifestIds.toSet();
+          final manifestIdSet = manifestIds.toSet();
           if (manifestIds.length != poolSize ||
-              allowedIds.length != poolSize ||
+              manifestIdSet.length != poolSize ||
               manifestIds.any((id) => id < 1)) {
             throw StateError('Saved one-time pre-key IDs are invalid.');
           }
 
-          // Validate every private record still present. A missing one-time
-          // record is expected after libsignal has consumed it; malformed or
-          // mismatched records are corruption and must not be regenerated.
-          for (final id in manifestIds) {
+          // Keep unconsumed keys and replace consumed IDs with fresh IDs
+          // above the largest ID ever published in this manifest.
+          final retainedEntries = <Map<String, dynamic>>[];
+          for (final item in oneTimeEntries.whereType<Map>()) {
+            final id = item['id'] as int;
             final encodedRecord = await _storage.read(
               key: '$_oneTimePreKeyPrefix$id',
             );
@@ -141,16 +142,51 @@ class SignalPreKeyManager {
             );
             try {
               if (record.id() != id ||
-                  base64Encode(record.publicKey()) !=
-                      (oneTimeEntries.whereType<Map>().firstWhere(
-                        (item) => item['id'] == id,
-                      )['publicKey'] as String)) {
+                  base64Encode(record.publicKey()) != item['publicKey']) {
                 throw StateError('A saved one-time pre-key does not match its public manifest.');
               }
             } finally {
               record.dispose();
             }
+            retainedEntries.add(Map<String, dynamic>.from(item));
           }
+          final missingCount = poolSize - retainedEntries.length;
+          if (missingCount > 0) {
+            final maxPublishedId = manifestIds.reduce((a, b) => a > b ? a : b);
+            final replacementIds = nextPreKeyIds(
+              startId: maxPublishedId + 1,
+              count: missingCount,
+            );
+            for (final id in replacementIds) {
+              final privateKey = PrivateKey.generate();
+              final publicKey = privateKey.getPublicKey();
+              final record = PreKeyRecord(
+                id: id,
+                publicKey: publicKey,
+                privateKey: privateKey,
+              );
+              await _storage.write(
+                key: '$_oneTimePreKeyPrefix$id',
+                value: base64Encode(record.serialize()),
+              );
+              retainedEntries.add(<String, dynamic>{
+                'id': id,
+                'publicKey': base64Encode(publicKey.serialize()),
+              });
+            }
+          }
+          final updatedBundle = Map<String, dynamic>.from(decoded)
+            ..['oneTimePreKeys'] = retainedEntries;
+          if (missingCount > 0) {
+            await _storage.write(
+              key: _manifestKey,
+              value: jsonEncode(updatedBundle),
+            );
+          }
+          final allowedIds = retainedEntries
+              .map((item) => item['id'] as int)
+              .toSet();
+
           final parsedSigned = SignedPreKeyRecord.deserialize(
             bytes: base64Decode(signedRecord!),
           );

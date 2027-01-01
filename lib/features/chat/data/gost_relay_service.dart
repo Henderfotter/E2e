@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
+import 'package:libsignal/libsignal.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Public Signal key material exchanged through gost-relay.
@@ -57,6 +59,73 @@ class SignalPublicBundle {
       };
 }
 
+/// Typed wire representation of an encrypted Signal Protocol message.
+///
+/// Construct outbound values from the result of [SessionCipher.encrypt].
+/// Raw strings cannot be passed to the relay API. This wrapper rejects
+/// libsignal's explicit plaintext-content message type. It cannot prove that
+/// callers did not manually construct a [CiphertextMessage] with arbitrary
+/// bytes, so encryption must still happen in the trusted Signal service.
+class RelayCiphertext {
+  const RelayCiphertext._(this.message);
+
+  static const _prefix = 'gost-signal-v1';
+
+  final CiphertextMessage message;
+
+  factory RelayCiphertext.fromSignalMessage(CiphertextMessage message) {
+    if (!_isEncryptedType(message.type) || message.ciphertext.isEmpty) {
+      throw const GostRelayException(
+        'Reläet accepterar endast krypterade Signal-meddelanden.',
+      );
+    }
+    return RelayCiphertext._(message);
+  }
+
+  factory RelayCiphertext.fromWire(String value) {
+    final parts = value.split(':');
+    if (parts.length != 3 || parts[0] != _prefix) {
+      throw const GostRelayException('Ogiltigt Signal-meddelandeformat.');
+    }
+
+    final typeValue = int.tryParse(parts[1]);
+    if (typeValue == null) {
+      throw const GostRelayException('Ogiltig Signal-meddelandetyp.');
+    }
+
+    late final CiphertextMessageType type;
+    late final Uint8List bytes;
+    try {
+      type = CiphertextMessageType.fromValue(typeValue);
+      if (!_isEncryptedType(type)) {
+        throw const GostRelayException(
+          'Okrypterade meddelanden accepteras inte.',
+        );
+      }
+      bytes = base64Url.decode(base64Url.normalize(parts[2]));
+    } on GostRelayException {
+      rethrow;
+    } catch (_) {
+      throw const GostRelayException('Ogiltig Signal-ciphertext.');
+    }
+
+    if (bytes.isEmpty) {
+      throw const GostRelayException('Signal-ciphertext får inte vara tom.');
+    }
+    return RelayCiphertext._(
+      CiphertextMessage(type: type, ciphertext: bytes),
+    );
+  }
+
+  static bool _isEncryptedType(CiphertextMessageType type) =>
+      type == CiphertextMessageType.signal ||
+      type == CiphertextMessageType.preKey ||
+      type == CiphertextMessageType.senderKey;
+
+  String toWire() =>
+      '$_prefix:${message.type.value}:${base64Url.encode(message.ciphertext).replaceAll('=', '')}';
+}
+
 /// A remote device bundle returned by gost-relay.
 ///
 /// The relay atomically claims at most one one-time pre-key per request.
@@ -111,7 +180,7 @@ class RelayEnvelope {
   final String id;
   final String senderId;
   final String recipientId;
-  final String ciphertext;
+  final RelayCiphertext ciphertext;
   final DateTime createdAt;
 
   factory RelayEnvelope.fromJson(Map<String, dynamic> json) =>
@@ -119,7 +188,7 @@ class RelayEnvelope {
         id: json['id'] as String,
         senderId: json['sender_id'] as String,
         recipientId: json['recipient_id'] as String,
-        ciphertext: json['ciphertext'] as String,
+        ciphertext: RelayCiphertext.fromWire(json['ciphertext'] as String),
         createdAt: DateTime.parse(json['created_at'] as String).toUtc(),
       );
 }
@@ -199,7 +268,7 @@ class GostRelayService {
   Future<void> sendCiphertext({
     required String id,
     required String recipientId,
-    required String ciphertext,
+    required RelayCiphertext ciphertext,
     required DateTime createdAt,
   }) async {
     _requireAuthenticated();
@@ -212,7 +281,7 @@ class GostRelayService {
       body: {
         'id': id,
         'recipient_id': recipientId,
-        'ciphertext': ciphertext,
+        'ciphertext': ciphertext.toWire(),
         'created_at': createdAt.toUtc().toIso8601String(),
       },
     );

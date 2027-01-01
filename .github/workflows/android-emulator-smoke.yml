@@ -46,8 +46,10 @@ jobs:
           cp tool/android/MainActivity.kt android/app/src/main/kotlin/com/example/gost/MainActivity.kt
           cp tool/android/proguard-rules.pro android/app/proguard-rules.pro
 
-      - name: Set Android minimum SDK 24
-        run: sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/' android/app/build.gradle.kts
+      - name: Set Android minimum SDK and SQLCipher shrinker rules
+        run: |
+          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/' android/app/build.gradle.kts
+          sed -i '/release {/a\\            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")' android/app/build.gradle.kts
 
       - name: Disable Android app backup
         run: sed -i 's/<application/<application android:allowBackup="false"/' android/app/src/main/AndroidManifest.xml

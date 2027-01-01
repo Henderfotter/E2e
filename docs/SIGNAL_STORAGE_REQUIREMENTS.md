@@ -56,7 +56,7 @@ Implemented on `feature/new-gost-interface`:
 - All six libsignal stores backed by encrypted SQLCipher records, including durable EC one-time prekey removal, Kyber replay tuple tracking, one-time/last-resort Kyber distinction, and sender-key storage.
 - `SignalProtocolService` wraps session establishment, encryption, and decryption in a shared transaction and global operation lock. The transaction bridge uses a connection-scoped active flag rather than relying on Dart Zones across Rust FFI callbacks.
 - Host tests cover store semantics, SQLCipher wrong-key rejection, plaintext fixture absence, rollback, file-backed reopen persistence, and a two-client session establishment/encrypt/decrypt round trip through Rust callbacks.
-- Device-local install marker implemented for Android and iOS, with fail-closed checks for missing/malformed marker and missing database.
+- Device-local install marker implemented for Android and iOS, with fail-closed checks for missing/malformed marker, missing database, and missing platform keys when a database exists. Startup also refuses if database and marker are both absent while platform key material remains.
 
 Not yet complete or production-approved:
 - The app chat UI does not yet call `SignalProtocolService`; E2E is not active in conversations.

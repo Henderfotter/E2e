@@ -8,7 +8,7 @@ import 'package:sqflite_sqlcipher/sqflite.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('SQLCipher encrypts pages, commits atomically and rejects wrong keys', (tester) async {
+  testWidgets('SQLCipher encrypts pages, commits atomically and rejects wrong keys', (_) async {
     final directory = await getDatabasesPath();
     final path = '$directory/gost_sqlcipher_integration_smoke.db';
     final file = File(path);

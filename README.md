@@ -8,7 +8,8 @@ Gost is a privacy-focused chat app being rebuilt with Flutter and Supabase.
 - Supabase-backed account registration and PIN login through the `gost-accounts` Edge Function.
 - A recovery key is displayed during registration before the app establishes the signed-in session.
 - Sign-out and an authentication gate are implemented.
-- GitHub Actions runs Flutter analysis, widget tests, generates Android project scaffolding, and builds a debug APK.
+- GitHub Actions runs Flutter analysis, widget tests, generates Android project scaffolding, and builds Android APKs.
+- On commit `ba9c73acebfde1d3728c094255248682f2b66477`, Flutter analysis, widget tests, Android debug APK build, and Android release APK build all passed. The release workflow uploaded its APK artifact.
 
 ## Not implemented yet
 
@@ -33,4 +34,4 @@ flutter analyze
 flutter test
 ```
 
-The CI workflow generates Android platform files before building the debug APK because this repository currently tracks the Flutter application source without checked-in platform scaffolding.
+The CI workflows generate Android platform files before building APKs because this repository currently tracks the Flutter application source without checked-in platform scaffolding. Both Android build workflows set the minimum SDK to 24 for libsignal.

@@ -20,6 +20,10 @@ Gost is a privacy-focused chat app being rebuilt with Flutter and Supabase.
 - The repository's `libsignal-github-apk-build.zip` contains the Dart/Rust bridge source matching upstream `libsignal` 9.1.1. The app now declares that package and initializes its native library at startup. The package is AGPL-3.0; distribution and third-party notice obligations need review before release.
 - Production end-to-end encryption, durable encrypted stores for all six Signal store interfaces, serialized ratchet transactions, identity verification, multi-device recovery, and interoperability/security testing remain outstanding. The typed relay wrapper does not activate encryption or prove ciphertext provenance.
 
+## Signal storage implementation gate
+
+The verified libsignal 9.1.1 API, deployed relay contract, ratchet durability/serialization rules, rollback handling, and required test gates are documented in [docs/SIGNAL_STORAGE_REQUIREMENTS.md](docs/SIGNAL_STORAGE_REQUIREMENTS.md). This is an implementation specification, not an E2E feature claim.
+
 ## Security status
 
 Do not use Gost for sensitive communication yet. The current UI and account flow are development foundations, not a production-secure messenger. End-to-end encryption must not be described as active until Signal session management, local key protection, encrypted transport, and interoperability tests have been implemented and reviewed.

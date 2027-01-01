@@ -51,8 +51,12 @@ class SignalMessagingService {
   /// remote identity must be explicitly approved by safety-number comparison.
   Future<void> establishSession(
     ProtocolAddress remoteAddress,
-    PreKeyBundle bundle,
-  ) => _serialized(() async {
+    PreKeyBundle bundle, {
+    PublicKey? approvedIdentity,
+  }) => _serialized(() async {
+        if (approvedIdentity != null) {
+          await stores.saveIdentity(remoteAddress, approvedIdentity);
+        }
         final builder = SessionBuilder(
           localAddress: localAddress,
           sessionStore: stores,

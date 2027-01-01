@@ -12,14 +12,14 @@ abstract interface class SignalKeyVault {
 
 /// Platform-backed implementation for Android and iOS.
 ///
-/// Android uses the KeyStore-backed AES-GCM key cipher without requiring
-/// biometric enrolment. iOS uses a non-synchronizable ThisDeviceOnly Keychain
+/// Android uses the KeyStore-backed RSA-OAEP key-wrapping configuration
+/// with AES-GCM data encryption, which supports the app's Android API 24 floor. iOS uses a non-synchronizable ThisDeviceOnly Keychain
 /// item. Other platforms are intentionally not treated as equivalent security
 /// boundaries.
 class PlatformSignalKeyVault implements SignalKeyVault {
   PlatformSignalKeyVault()
       : _storage = const FlutterSecureStorage(
-          aOptions: AndroidOptions.biometric(
+          aOptions: AndroidOptions(
             enforceBiometrics: false,
             resetOnError: false,
             migrateOnAlgorithmChange: false,

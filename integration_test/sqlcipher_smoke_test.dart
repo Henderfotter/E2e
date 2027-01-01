@@ -146,6 +146,7 @@ void main() {
     final bobAddress = ProtocolAddress(name: 'sqlcipher-bob-$suffix', deviceId: 1);
     var aliceMessaging = SignalMessagingService(localAddress: aliceAddress, stores: aliceStores);
     var bobMessaging = SignalMessagingService(localAddress: bobAddress, stores: bobStores);
+    final usedPreKeyId = ((bobPreKeys.publicBundle['oneTimePreKeys'] as List).first as Map)['id'] as int;
     final bobBundle = _preKeyBundle(bobPreKeys.publicBundle);
     final aliceRemote = PublicKey.deserialize(bytes: bobIdentity.exportPublicIdentity());
     final bobRemote = PublicKey.deserialize(bytes: aliceIdentity.exportPublicIdentity());
@@ -173,6 +174,14 @@ void main() {
     await aliceIdentityReopened.initialize();
     await bobIdentityReopened.initialize();
     final aliceStoresReopened = SecureSignalStores(identityVault: aliceIdentityReopened, keyValueStore: aliceStorageReopened);
+    final bobPreKeysReopened = SignalPreKeyManager(keyValueStore: bobStorageReopened);
+    await bobPreKeysReopened.initialize(identityVault: bobIdentityReopened);
+    final replenishedIds = (bobPreKeysReopened.publicBundle['oneTimePreKeys'] as List)
+        .map((item) => (item as Map)['id'] as int)
+        .toList();
+    expect(replenishedIds, hasLength(SignalPreKeyManager.poolSize));
+    expect(replenishedIds, contains(101));
+    expect(replenishedIds, isNot(contains(usedPreKeyId)));
     final bobStoresReopened = SecureSignalStores(identityVault: bobIdentityReopened, keyValueStore: bobStorageReopened);
     aliceMessaging = SignalMessagingService(localAddress: aliceAddress, stores: aliceStoresReopened);
     bobMessaging = SignalMessagingService(localAddress: bobAddress, stores: bobStoresReopened);

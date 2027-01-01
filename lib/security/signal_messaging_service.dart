@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:libsignal/libsignal.dart';
 
 import 'secure_signal_stores.dart';
+import 'gost_key_value_store.dart';
 
 /// Owns the PQXDH session setup and Double Ratchet operations for one device.
 ///
@@ -37,7 +38,7 @@ class SignalMessagingService {
     _tails[key] = done.future;
     await previous;
     try {
-      return await action();
+      return await runGostTransaction(stores.storage, action);
     } finally {
       done.complete();
       if (identical(_tails[key], done.future)) _tails.remove(key);

@@ -43,10 +43,10 @@ final class SignalStorageRuntime {
     final keyProvider = SignalStorageKeyProvider(
       keyVault ?? PlatformSignalKeyVault(),
     );
-    final markerExists = await markerStore.read() != null;
+    final markerValue = await markerStore.read();
     final hasKeyMaterial = await keyProvider.hasAnyKeyMaterial();
 
-    if (!databaseExists && !markerExists && hasKeyMaterial) {
+    if (!databaseExists && markerValue == null && hasKeyMaterial) {
       throw const SignalRollbackException(
         'Signal database and device-local marker are missing while platform '
         'keys remain. Refusing to initialize a replacement ratchet.',
@@ -62,6 +62,12 @@ final class SignalStorageRuntime {
       path: databasePath,
       keys: keys,
     );
+    try {
+      await SignalRollbackGuard(markerStore).markActive(databaseExists: true);
+    } catch (_) {
+      await database.close();
+      rethrow;
+    }
     return SignalStorageRuntime._(
       database,
       SqlCipherSignalStores(database),

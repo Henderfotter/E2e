@@ -226,7 +226,7 @@ class SignalPreKeyManager {
             signedId: signedId,
             kyberId: kyberId,
           );
-          _publicBundle = decoded;
+          _publicBundle = updatedBundle;
           return;
         }
         throw StateError('Saved Signal pre-key material is incomplete. Recovery is required.');

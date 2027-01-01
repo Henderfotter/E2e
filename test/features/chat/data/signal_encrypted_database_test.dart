@@ -88,7 +88,7 @@ void main() {
       );
     });
 
-    test('commits writes made by store callbacks in the transaction zone',
+    test('commits writes made by callbacks in the active connection transaction',
         () async {
       final database = SignalEncryptedDatabase.openInMemory(keys: keys);
       addTearDown(database.close);

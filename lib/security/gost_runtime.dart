@@ -16,6 +16,7 @@ import 'signal_directory_client.dart';
 import 'signal_identity_vault.dart';
 import 'signal_messaging_service.dart';
 import 'signal_prekey_manager.dart';
+import 'signal_identity_transparency.dart';
 
 class GostRuntime {
   GostRuntime._();
@@ -121,6 +122,43 @@ class GostRuntime {
     }
   }
 
+  Future<void> _verifyPeerIdentityHistory(
+    SignalDirectoryClient directory,
+    String peerId,
+    List<int> currentIdentityKey,
+  ) async {
+    final storage = _storage;
+    if (storage == null) throw StateError('Profile storage is not initialized.');
+    final entries = await directory.fetchIdentityHistory(peerId);
+    final checkpointKey =
+        'gost.signal.identity-checkpoint.v1.${Uri.encodeComponent(peerId)}';
+    final rawCheckpoint = await storage.read(key: checkpointKey);
+    SignalIdentityCheckpoint? checkpoint;
+    if (rawCheckpoint != null) {
+      final decoded = jsonDecode(rawCheckpoint);
+      if (decoded is! Map) {
+        throw StateError('Den lokala nyckelkontrollpunkten är ogiltig.');
+      }
+      checkpoint = SignalIdentityCheckpoint.fromJson(
+        Map<String, dynamic>.from(decoded),
+      );
+    }
+    final verified = await SignalIdentityTransparency.verify(
+      userId: peerId,
+      entries: entries,
+      checkpoint: checkpoint,
+    );
+    if (entries.last.identityKey != base64Encode(currentIdentityKey)) {
+      throw StateError(
+        'Kontaktens publicerade identitet stämmer inte med dess verifierade nyckelhistorik.',
+      );
+    }
+    await storage.write(
+      key: checkpointKey,
+      value: jsonEncode(verified.toJson()),
+    );
+  }
+
   SignalDirectoryClient _directory(String token) => SignalDirectoryClient(
     baseUri: Uri.parse(relayUrl),
     accessToken: token,
@@ -148,6 +186,7 @@ class GostRuntime {
     PublicKey? identity;
     try {
       bundle = await directory.fetchBundle(peerId, claimPreKey: claimPreKey);
+      await _verifyPeerIdentityHistory(directory, peerId, bundle.identityKey());
       identity = PublicKey.deserialize(bytes: bundle.identityKey());
       if (existing != null && base64Encode(existing.serialize()) != base64Encode(identity.serialize())) {
         throw StateError('Kontaktens Signal-identitet har ändrats. Skicka inte meddelanden förrän nyckeln har verifierats och återställts säkert.');
@@ -210,6 +249,7 @@ class GostRuntime {
     try {
       // First inspect the current identity without consuming a one-time key.
       preview = await directory.fetchBundle(proposal.peerId, claimPreKey: false);
+      await _verifyPeerIdentityHistory(directory, proposal.peerId, preview.identityKey());
       if (base64Encode(preview.identityKey()) !=
           base64Encode(proposal.bundle.identityKey())) {
         throw StateError('Kontaktens Signal-identitet ändrades under verifieringen. Börja om med ett nytt säkerhetsnummer.');
@@ -296,6 +336,7 @@ class GostRuntime {
       PreKeyBundle? bundle;
       try {
         bundle = await directory.fetchBundle(recipientUserId);
+        await _verifyPeerIdentityHistory(directory, recipientUserId, bundle.identityKey());
         final current = PublicKey.deserialize(bytes: bundle.identityKey());
         late final bool matches;
         try {

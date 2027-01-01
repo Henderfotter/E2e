@@ -174,7 +174,7 @@ class GostRuntime {
     return '${hex.substring(0,8)}-${hex.substring(8,12)}-${hex.substring(12,16)}-${hex.substring(16,20)}-${hex.substring(20)}';
   }
 
-  Future<PeerVerificationProposal> preparePeer(String peerId, {bool claimPreKey = false}) async {
+  Future<PeerVerificationProposal> preparePeer(String peerId) async {
     final userId = _userId;
     final session = Supabase.instance.client.auth.currentSession;
     if (userId == null || session == null) throw StateError('Du är inte inloggad.');
@@ -185,7 +185,7 @@ class GostRuntime {
     PreKeyBundle? bundle;
     PublicKey? identity;
     try {
-      bundle = await directory.fetchBundle(peerId, claimPreKey: claimPreKey);
+      bundle = await directory.fetchBundle(peerId, claimPreKey: false);
       await _verifyPeerIdentityHistory(directory, peerId, bundle.identityKey());
       identity = PublicKey.deserialize(bytes: bundle.identityKey());
       if (existing != null && base64Encode(existing.serialize()) != base64Encode(identity.serialize())) {
@@ -335,7 +335,9 @@ class GostRuntime {
       final directory = _directory(session.accessToken);
       PreKeyBundle? bundle;
       try {
-        bundle = await directory.fetchBundle(recipientUserId);
+        // Verify history and the current identity before consuming a
+        // one-time pre-key. Claim only after the pinned identity still matches.
+        bundle = await directory.fetchBundle(recipientUserId, claimPreKey: false);
         await _verifyPeerIdentityHistory(directory, recipientUserId, bundle.identityKey());
         final current = PublicKey.deserialize(bytes: bundle.identityKey());
         late final bool matches;
@@ -346,6 +348,18 @@ class GostRuntime {
         }
         if (!matches) {
           throw StateError('Kontaktens Signal-identitet har ändrats. Ny verifiering krävs.');
+        }
+        bundle.dispose();
+        bundle = await directory.fetchBundle(recipientUserId, claimPreKey: true);
+        await _verifyPeerIdentityHistory(directory, recipientUserId, bundle.identityKey());
+        final claimedIdentity = PublicKey.deserialize(bytes: bundle.identityKey());
+        try {
+          if (base64Encode(identity.serialize()) !=
+              base64Encode(claimedIdentity.serialize())) {
+            throw StateError('Kontaktens Signal-identitet ändrades när engångsnyckeln hämtades.');
+          }
+        } finally {
+          claimedIdentity.dispose();
         }
         await messaging.establishSession(remote, bundle);
       } finally {
@@ -461,7 +475,7 @@ class GostRuntime {
             if (pendingIds.add(envelope.senderId)) pending.add(existingProposal);
           } else {
             try {
-              final proposal = await preparePeer(envelope.senderId, claimPreKey: false);
+              final proposal = await preparePeer(envelope.senderId);
               if (pendingIds.add(envelope.senderId)) pending.add(proposal);
             } catch (_) {
               // No identity is trusted or plaintext shown if lookup fails.

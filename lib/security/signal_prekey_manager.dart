@@ -140,8 +140,12 @@ class SignalPreKeyManager {
               bytes: base64Decode(encodedRecord),
             );
             try {
-              if (record.id() != id) {
-                throw StateError('A saved one-time pre-key has the wrong ID.');
+              if (record.id() != id ||
+                  base64Encode(record.publicKey()) !=
+                      (oneTimeEntries.whereType<Map>().firstWhere(
+                        (item) => item['id'] == id,
+                      )['publicKey'] as String)) {
+                throw StateError('A saved one-time pre-key does not match its public manifest.');
               }
             } finally {
               record.dispose();
@@ -151,8 +155,12 @@ class SignalPreKeyManager {
             bytes: base64Decode(signedRecord!),
           );
           try {
-            if (parsedSigned.id() != signedId) {
-              throw StateError('The saved signed pre-key has the wrong ID.');
+            if (parsedSigned.id() != signedId ||
+                base64Encode(parsedSigned.publicKey()) !=
+                    signedMeta['publicKey'] ||
+                base64Encode(parsedSigned.signature()) !=
+                    signedMeta['signature']) {
+              throw StateError('The saved signed pre-key does not match its public manifest.');
             }
           } finally {
             parsedSigned.dispose();
@@ -161,8 +169,17 @@ class SignalPreKeyManager {
             bytes: base64Decode(kyberRecord!),
           );
           try {
-            if (parsedKyber.id() != kyberId) {
-              throw StateError('The saved Kyber pre-key has the wrong ID.');
+            final kyberPublic = parsedKyber.getPublicKey();
+            try {
+              if (parsedKyber.id() != kyberId ||
+                  base64Encode(kyberPublic.serialize()) !=
+                      kyberMeta['publicKey'] ||
+                  base64Encode(parsedKyber.signature()) !=
+                      kyberMeta['signature']) {
+                throw StateError('The saved Kyber pre-key does not match its public manifest.');
+              }
+            } finally {
+              kyberPublic.dispose();
             }
           } finally {
             parsedKyber.dispose();

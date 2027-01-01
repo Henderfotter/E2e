@@ -37,7 +37,7 @@ The proposed native encrypted-storage stack and its remaining platform gates are
 
 ## Remaining implementation and test gates
 
-- Wire `SignalStorageRuntime` and `SignalProtocolService` into authenticated app lifecycle and the actual chat UI; currently the protocol service is not used by conversations.
+- Wire `SignalProtocolService` into actual chat conversations; the app now opens and validates `SignalStorageRuntime` after authentication and blocks the chat surface if secure storage fails, but conversations do not yet invoke the protocol service.
 - Implement local prekey generation/rotation, signed-prekey and Kyber publication, and authenticated relay bundle lifecycle.
 - Add identity-change/safety-number UX. `isTrustedIdentity` must never silently replace an existing identity.
 - Add failure-injection proving no ciphertext/plaintext is released when a durable commit fails.
@@ -59,7 +59,7 @@ Implemented on `feature/new-gost-interface`:
 - Device-local install marker implemented for Android and iOS with provisioning/active states, fail-closed missing/malformed marker checks, and safe recovery from interrupted first-install provisioning. Startup also refuses missing databases with an active marker, missing keys for an existing database, or missing DB+marker while platform keys remain.
 
 Not yet complete or production-approved:
-- The app chat UI does not yet call `SignalProtocolService`; E2E is not active in conversations.
+- The app opens `SignalStorageRuntime` after authentication and blocks chats if secure storage cannot open. Conversation screens still do not call `SignalProtocolService`; E2E is not active in conversations.
 - Same-device snapshots restoring both DB and marker are not detected.
 - Android/iOS workflow builds and on-device validation are pending; JVM target mismatch in the Android marker plugin has been corrected and is being rechecked.
 - The full session lifecycle, key publication/rotation, identity-change verification UI, failure-before-release guarantees, multi-scenario interop tests, and legal review remain outstanding.

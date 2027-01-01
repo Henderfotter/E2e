@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../gost_key_value_store.dart';
 import 'duress_device_secret.dart';
+import 'duress_profile_storage_context.dart';
 
 enum DuressVaultState { empty, interrupted, ready }
 
@@ -56,6 +57,7 @@ class DuressVaultService {
   /// keeps its lock file), then removes encrypted profile blobs and legacy
   /// local preferences. The Android Keystore device key is intentionally kept.
   Future<void> deleteVaultAndLocalData() async {
+    await DuressProfileStorageContext.instance.clearAndWait();
     final path = await DuressDeviceSecret.vaultPath();
     if (File(path).existsSync()) {
       final deviceSecret = await DuressDeviceSecret.read(path);

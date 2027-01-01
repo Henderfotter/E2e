@@ -130,16 +130,17 @@ class GostRelayService {
 
   final SupabaseClient _client;
 
-  String get _userId {
-    final user = _client.auth.currentUser;
-    if (user == null || _client.auth.currentSession == null) {
-      throw const GostRelayException('Du måste vara inloggad för att använda reläet.');
+  void _requireAuthenticated() {
+    if (_client.auth.currentUser == null ||
+        _client.auth.currentSession == null) {
+      throw const GostRelayException(
+        'Du måste vara inloggad för att använda reläet.',
+      );
     }
-    return user.id;
   }
 
   Future<void> publishBundle(SignalPublicBundle bundle) async {
-    _userId;
+    _requireAuthenticated();
     await _invoke(
       '/v1/devices/me/bundle',
       method: HttpMethod.put,
@@ -161,7 +162,8 @@ class GostRelayService {
   }
 
   Future<List<RelayEnvelope>> fetchInbox({int limit = 50}) async {
-    final userId = _userId;
+    _requireAuthenticated();
+    final userId = _client.auth.currentUser!.id;
     if (limit < 1 || limit > 100) {
       throw const GostRelayException('Inkorgens gräns måste vara mellan 1 och 100.');
     }

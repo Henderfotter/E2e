@@ -3,9 +3,14 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:integration_test/integration_test.dart';
 import 'package:gost/security/gost_key_value_store.dart';
+import 'package:gost/security/secure_signal_stores.dart';
+import 'package:gost/security/signal_identity_vault.dart';
+import 'package:gost/security/signal_messaging_service.dart';
+import 'package:gost/security/signal_prekey_manager.dart';
 import 'package:gost/security/sqlcipher_profile_storage.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:libsignal/libsignal.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
 void main() {
@@ -106,4 +111,84 @@ void main() {
     profileKey.fillRange(0, profileKey.length, 0);
     wrongKey.fillRange(0, wrongKey.length, 0);
   });
+  testWidgets('two SQLCipher-backed Signal profiles exchange messages and resume the ratchet after reopen', (_) async {
+    await LibSignal.init();
+    final aliceKey = Uint8List.fromList(List<int>.generate(32, (i) => i + 21));
+    final bobKey = Uint8List.fromList(List<int>.generate(32, (i) => i + 121));
+    final suffix = DateTime.now().microsecondsSinceEpoch;
+    final aliceStorage = SqlCipherProfileStorage(blobKey: aliceKey, blobName: 'sqlcipher-alice-$suffix');
+    final bobStorage = SqlCipherProfileStorage(blobKey: bobKey, blobName: 'sqlcipher-bob-$suffix');
+    final aliceIdentity = SignalIdentityVault(keyValueStore: aliceStorage);
+    final bobIdentity = SignalIdentityVault(keyValueStore: bobStorage);
+    await aliceIdentity.initialize();
+    await bobIdentity.initialize();
+    final alicePreKeys = SignalPreKeyManager(keyValueStore: aliceStorage);
+    final bobPreKeys = SignalPreKeyManager(keyValueStore: bobStorage);
+    await alicePreKeys.initialize(identityVault: aliceIdentity);
+    await bobPreKeys.initialize(identityVault: bobIdentity);
+    final aliceStores = SecureSignalStores(identityVault: aliceIdentity, keyValueStore: aliceStorage);
+    final bobStores = SecureSignalStores(identityVault: bobIdentity, keyValueStore: bobStorage);
+    final aliceAddress = ProtocolAddress(name: 'sqlcipher-alice-$suffix', deviceId: 1);
+    final bobAddress = ProtocolAddress(name: 'sqlcipher-bob-$suffix', deviceId: 1);
+    var aliceMessaging = SignalMessagingService(localAddress: aliceAddress, stores: aliceStores);
+    var bobMessaging = SignalMessagingService(localAddress: bobAddress, stores: bobStores);
+    final bobBundle = _preKeyBundle(bobPreKeys.publicBundle);
+    final aliceRemote = PublicKey.deserialize(bytes: bobIdentity.exportPublicIdentity());
+    final bobRemote = PublicKey.deserialize(bytes: aliceIdentity.exportPublicIdentity());
+    await aliceStores.saveIdentity(bobAddress, aliceRemote);
+    await bobStores.saveIdentity(aliceAddress, bobRemote);
+    aliceRemote.dispose();
+    bobRemote.dispose();
+    await aliceMessaging.establishSession(bobAddress, bobBundle);
+    const first = 'first encrypted SQLCipher message';
+    final firstEnvelope = await aliceMessaging.encrypt(bobAddress, first);
+    expect(firstEnvelope, isNot(contains(first)));
+    expect(await bobMessaging.decrypt(aliceAddress, firstEnvelope), first);
+    const reply = 'reply after PQXDH';
+    final replyEnvelope = await bobMessaging.encrypt(aliceAddress, reply);
+    expect(await aliceMessaging.decrypt(bobAddress, replyEnvelope), reply);
+    aliceIdentity.dispose();
+    bobIdentity.dispose();
+    await aliceStorage.close();
+    await bobStorage.close();
+
+    final aliceStorageReopened = SqlCipherProfileStorage(blobKey: aliceKey, blobName: 'sqlcipher-alice-$suffix');
+    final bobStorageReopened = SqlCipherProfileStorage(blobKey: bobKey, blobName: 'sqlcipher-bob-$suffix');
+    final aliceIdentityReopened = SignalIdentityVault(keyValueStore: aliceStorageReopened);
+    final bobIdentityReopened = SignalIdentityVault(keyValueStore: bobStorageReopened);
+    await aliceIdentityReopened.initialize();
+    await bobIdentityReopened.initialize();
+    final aliceStoresReopened = SecureSignalStores(identityVault: aliceIdentityReopened, keyValueStore: aliceStorageReopened);
+    final bobStoresReopened = SecureSignalStores(identityVault: bobIdentityReopened, keyValueStore: bobStorageReopened);
+    aliceMessaging = SignalMessagingService(localAddress: aliceAddress, stores: aliceStoresReopened);
+    bobMessaging = SignalMessagingService(localAddress: bobAddress, stores: bobStoresReopened);
+    const followUp = 'ratchet continued after database reopen';
+    final followUpEnvelope = await aliceMessaging.encrypt(bobAddress, followUp);
+    expect(await bobMessaging.decrypt(aliceAddress, followUpEnvelope), followUp);
+    aliceIdentityReopened.dispose();
+    bobIdentityReopened.dispose();
+    await aliceStorageReopened.close();
+    await bobStorageReopened.close();
+    bobBundle.dispose();
+    aliceKey.fillRange(0, aliceKey.length, 0);
+    bobKey.fillRange(0, bobKey.length, 0);
+  });
+}
+PreKeyBundle _preKeyBundle(Map<String, dynamic> data) {
+  final signed = Map<String, dynamic>.from(data['signedPreKey'] as Map);
+  final kyber = Map<String, dynamic>.from(data['kyberPreKey'] as Map);
+  final oneTime = Map<String, dynamic>.from((data['oneTimePreKeys'] as List).first as Map);
+  return PreKeyBundle(
+    registrationId: data['registrationId'] as int,
+    deviceId: 1,
+    preKeyId: oneTime['id'] as int,
+    preKeyPublic: base64Decode(oneTime['publicKey'] as String),
+    signedPreKeyId: signed['id'] as int,
+    signedPreKeyPublic: base64Decode(signed['publicKey'] as String),
+    signedPreKeySignature: base64Decode(signed['signature'] as String),
+    identityKey: base64Decode(data['identityKey'] as String),
+    kyberPreKeyId: kyber['id'] as int,
+    kyberPreKeyPublic: base64Decode(kyber['publicKey'] as String),
+    kyberPreKeySignature: base64Decode(kyber['signature'] as String),
+  );
 }

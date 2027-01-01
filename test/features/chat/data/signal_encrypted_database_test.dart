@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
@@ -131,6 +132,29 @@ void main() {
       expect(first, isTrue);
       expect(duplicate, isFalse);
       expect(distinct, isTrue);
+    });
+
+    test('database and WAL files do not contain a plaintext fixture',
+        () async {
+      final directory = await Directory.systemTemp.createTemp('gost-sealed-');
+      addTearDown(() => directory.delete(recursive: true));
+      final path = '${directory.path}/signal.db';
+      final database = SignalEncryptedDatabase.open(path: path, keys: keys);
+      const plaintext = 'GOST_KNOWN_PLAINTEXT_FIXTURE_8f71b2';
+      await database.putRecord(
+        store: 'sessions',
+        key: 'fixture:1',
+        value: utf8.encode(plaintext),
+      );
+
+      final contents = StringBuffer();
+      await for (final entity in directory.list(recursive: true)) {
+        if (entity is File) {
+          contents.write(latin1.decode(await entity.readAsBytes()));
+        }
+      }
+      expect(contents.toString(), isNot(contains(plaintext)));
+      await database.close();
     });
 
     test('a wrong database key cannot reopen an existing database', () async {

@@ -16,7 +16,8 @@ CREATE INDEX IF NOT EXISTS signal_identity_history_latest
   ON public.signal_identity_history (user_id, sequence DESC);
 
 ALTER TABLE public.signal_identity_history ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON TABLE public.signal_identity_history FROM anon, authenticated;\nGRANT SELECT ON TABLE public.signal_identity_history TO service_role;
+REVOKE ALL ON TABLE public.signal_identity_history FROM anon, authenticated;
+GRANT SELECT ON TABLE public.signal_identity_history TO service_role;
 
 -- Seed a verifiable first checkpoint for devices that were already published
 -- before this migration. This preserves the existing identity as history entry 1.

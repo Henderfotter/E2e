@@ -223,10 +223,11 @@ class GostRuntime {
         throw StateError('Kontaktens Signal-identitet ändrades under verifieringen. Börja om med ett nytt säkerhetsnummer.');
       }
       identity = PublicKey.deserialize(bytes: bundle.identityKey());
-      await runGostTransaction(stores.storage, () async {
-        await stores.saveIdentity(remote, identity!);
-        await messaging.establishSession(remote, bundle!);
-      });
+      await messaging.establishSession(
+        remote,
+        bundle,
+        approvedIdentity: identity,
+      );
     } finally {
       identity?.dispose();
       preview?.dispose();

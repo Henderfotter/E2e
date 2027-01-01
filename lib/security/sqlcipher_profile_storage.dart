@@ -336,6 +336,7 @@ class SqlCipherProfileStorage implements TransactionalGostKeyValueStore {
           schemaVersion.single['value'] != _schemaVersion.toString()) {
         throw StateError('SQLCipher schema version validation failed.');
       }
+      await _validateSignalRecords(database);
       if (legacyValuesForValidation != null) {
         final rows = await database.query('gost_kv');
         final migrated = <String, String>{
@@ -403,6 +404,73 @@ class SqlCipherProfileStorage implements TransactionalGostKeyValueStore {
       return await legacy.readAll();
     } finally {
       await legacy.close();
+    }
+  }
+  Future<void> _validateSignalRecords(Database database) async {
+    final rows = await database.query('gost_kv');
+    final values = <String, String>{
+      for (final row in rows) row['key'] as String: row['value'] as String,
+    };
+    final identity = values['gost.signal.identity.v1'];
+    if (identity != null) {
+      final record = IdentityKeyPair.deserialize(bytes: base64Decode(identity));
+      record.dispose();
+    }
+    final registration = values['gost.signal.registration.v1'];
+    if (registration != null) {
+      final id = int.tryParse(registration);
+      if (id == null || id < 1 || id > 16380) {
+        throw StateError('Migrated Signal registration ID is invalid.');
+      }
+    }
+    for (final entry in values.entries) {
+      final key = entry.key;
+      final encoded = entry.value;
+      if (key.startsWith('gost.signal.session.v1.')) {
+        final record = SessionRecord.deserialize(bytes: base64Decode(encoded));
+        record.dispose();
+      } else if (key.startsWith('gost.signal.remote-identity.v1.')) {
+        final record = PublicKey.deserialize(bytes: base64Decode(encoded));
+        record.dispose();
+      } else if (key.startsWith('gost.signal.prekey.')) {
+        final record = PreKeyRecord.deserialize(bytes: base64Decode(encoded));
+        try {
+          final id = int.tryParse(key.substring('gost.signal.prekey.'.length));
+          if (id == null || record.id() != id) {
+            throw StateError('Migrated Signal pre-key ID does not match its record.');
+          }
+        } finally {
+          record.dispose();
+        }
+      } else if (key.startsWith('gost.signal.signed-prekey.')) {
+        final record = SignedPreKeyRecord.deserialize(bytes: base64Decode(encoded));
+        try {
+          final id = int.tryParse(key.substring('gost.signal.signed-prekey.'.length));
+          if (id == null || record.id() != id) {
+            throw StateError('Migrated signed pre-key ID does not match its record.');
+          }
+        } finally {
+          record.dispose();
+        }
+      } else if (key.startsWith('gost.signal.kyber-prekey.')) {
+        final record = KyberPreKeyRecord.deserialize(bytes: base64Decode(encoded));
+        try {
+          final id = int.tryParse(key.substring('gost.signal.kyber-prekey.'.length));
+          if (id == null || record.id() != id) {
+            throw StateError('Migrated Kyber pre-key ID does not match its record.');
+          }
+        } finally {
+          record.dispose();
+        }
+      } else if (key.startsWith('gost.signal.kyber-agreement.')) {
+        if (encoded != '1') {
+          throw StateError('Migrated Kyber replay marker is invalid.');
+        }
+      } else if (key.startsWith('gost.signal.sender-key.v1.')) {
+        if (base64Decode(encoded).isEmpty) {
+          throw StateError('Migrated sender-key record is empty.');
+        }
+      }
     }
   }
   Future<void> _verifyIntegrity(Database database) async {

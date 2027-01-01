@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:libsignal/libsignal.dart';
 
+import 'signal_identity_transparency.dart';
+
 class SignalDirectoryClient {
   SignalDirectoryClient({required this.baseUri, required this.accessToken, String? apiKey, http.Client? client})
       : _apiKey = apiKey ?? '', _client = client ?? http.Client() {
@@ -81,6 +83,35 @@ class SignalDirectoryClient {
       kyberPreKeyPublic: base64Decode(kyber['publicKey'] as String),
       kyberPreKeySignature: base64Decode(kyber['signature'] as String),
     );
+  }
+
+  Future<List<SignalIdentityHistoryEntry>> fetchIdentityHistory(
+    String userId,
+  ) async {
+    if (userId.trim().isEmpty) throw ArgumentError('User ID is required.');
+    final response = await _client.get(
+      (baseUri.path.endsWith('/') ? baseUri : baseUri.replace(path: '${baseUri.path}/'))
+          .resolve('v1/devices/${Uri.encodeComponent(userId)}/identity-history'),
+      headers: _headers,
+    );
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw SignalDirectoryException(
+        'Kunde inte hämta kontaktens nyckelhistorik (${response.statusCode}).',
+      );
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic> || decoded['entries'] is! List) {
+      throw const FormatException('Ogiltig Signal-nyckelhistorik.');
+    }
+    final items = decoded['entries'] as List;
+    if (items.length >= 1000) {
+      throw const FormatException('Signal-nyckelhistoriken överskrider verifieringsgränsen.');
+    }
+    return items
+        .map((item) => SignalIdentityHistoryEntry.fromJson(
+              Map<String, dynamic>.from(item as Map),
+            ))
+        .toList(growable: false);
   }
 
   void close() => _client.close();

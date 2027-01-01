@@ -411,6 +411,8 @@ class SqlCipherProfileStorage implements TransactionalGostKeyValueStore {
     final values = <String, String>{
       for (final row in rows) row['key'] as String: row['value'] as String,
     };
+    if (!values.keys.any((key) => key.startsWith('gost.signal.'))) return;
+    await LibSignal.init();
     final identity = values['gost.signal.identity.v1'];
     if (identity != null) {
       final record = IdentityKeyPair.deserialize(bytes: base64Decode(identity));

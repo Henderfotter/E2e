@@ -61,6 +61,13 @@ final class SignalRollbackGuard {
       return;
     }
 
+    if (!databaseExists) {
+      throw const SignalRollbackException(
+        'Device-local rollback marker exists but the Signal database is '
+        'missing. Refusing to silently initialize a fresh ratchet state.',
+      );
+    }
+
     try {
       final decoded = base64Url.decode(base64Url.normalize(existing));
       if (decoded.length != 32) throw const FormatException();

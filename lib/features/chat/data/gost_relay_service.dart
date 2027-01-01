@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Public Signal key material exchanged through gost-relay.
@@ -126,9 +129,19 @@ class RelayEnvelope {
 /// This is a ciphertext-only transport layer; it does not implement Signal
 /// session creation, encryption, decryption, or private-key storage.
 class GostRelayService {
-  GostRelayService(this._client);
+  GostRelayService(
+    this._client, {
+    required String supabaseUrl,
+    required String publishableKey,
+    http.Client? httpClient,
+  })  : _supabaseUrl = supabaseUrl,
+        _publishableKey = publishableKey,
+        _httpClient = httpClient ?? http.Client();
 
   final SupabaseClient _client;
+  final String _supabaseUrl;
+  final String _publishableKey;
+  final http.Client _httpClient;
 
   void _requireAuthenticated() {
     if (_client.auth.currentUser == null ||
@@ -143,7 +156,7 @@ class GostRelayService {
     _requireAuthenticated();
     await _invoke(
       '/v1/devices/me/bundle',
-      method: HttpMethod.put,
+      method: 'PUT',
       body: {'bundle': bundle.toJson()},
     );
   }
@@ -155,7 +168,7 @@ class GostRelayService {
     _requireAuthenticated();
     final data = await _invoke(
       '/v1/devices/$targetUserId/bundle',
-      method: HttpMethod.get,
+      method: 'GET',
       queryParameters: {'claim_prekey': claimOneTimePreKey.toString()},
     );
     return RemoteSignalBundle.fromJson(data);
@@ -195,7 +208,7 @@ class GostRelayService {
     }
     await _invoke(
       '/v1/messages',
-      method: HttpMethod.post,
+      method: 'POST',
       body: {
         'id': id,
         'recipient_id': recipientId,
@@ -209,34 +222,56 @@ class GostRelayService {
     _requireAuthenticated();
     await _invoke(
       '/v1/messages/$messageId',
-      method: HttpMethod.delete,
+      method: 'DELETE',
     );
   }
 
   Future<Map<String, dynamic>> _invoke(
     String path, {
-    required HttpMethod method,
+    required String method,
     Map<String, dynamic>? body,
     Map<String, dynamic>? queryParameters,
   }) async {
+    final session = _client.auth.currentSession;
+    if (session == null) {
+      throw const GostRelayException(
+        'Du måste vara inloggad för att använda reläet.',
+      );
+    }
     try {
-      final response = await _client.functions.invoke(
-        'gost-relay$path',
-        method: method,
-        body: body,
+      final base = Uri.parse(_supabaseUrl);
+      final uri = base.replace(
+        path: '${base.path.replaceFirst(RegExp(r'/+$'), '')}/functions/v1/gost-relay$path',
         queryParameters: queryParameters,
       );
-      final data = response.data;
-      if (data is Map<String, dynamic>) return data;
-      if (data is Map) return Map<String, dynamic>.from(data);
-      if (data == null) return <String, dynamic>{};
-      throw const GostRelayException('Reläet returnerade ett oväntat svar.');
-    } on FunctionException catch (error) {
-      final details = error.details;
-      if (details is Map && details['error'] is String) {
-        throw GostRelayException(details['error'] as String);
+      final request = http.Request(method, uri)
+        ..headers.addAll({
+          'apikey': _publishableKey,
+          'authorization': 'Bearer ${session.accessToken}',
+          'content-type': 'application/json',
+          'accept': 'application/json',
+        });
+      if (body != null) request.body = jsonEncode(body);
+      final streamed = await _httpClient.send(request);
+      final response = await http.Response.fromStream(streamed);
+      dynamic decoded;
+      if (response.body.isNotEmpty) {
+        try {
+          decoded = jsonDecode(response.body);
+        } on FormatException {
+          throw const GostRelayException('Reläet returnerade ett ogiltigt svar.');
+        }
       }
-      throw const GostRelayException('Reläbegäran misslyckades.');
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        if (decoded is Map && decoded['error'] is String) {
+          throw GostRelayException(decoded['error'] as String);
+        }
+        throw const GostRelayException('Reläbegäran misslyckades.');
+      }
+      if (decoded is Map<String, dynamic>) return decoded;
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+      if (decoded == null) return <String, dynamic>{};
+      throw const GostRelayException('Reläet returnerade ett oväntat svar.');
     } on GostRelayException {
       rethrow;
     } catch (_) {

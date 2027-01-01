@@ -1,41 +1,33 @@
 import 'dart:async';
 
-/// Serializes complete Signal protocol operations for each remote device.
+/// Serializes complete Signal protocol operations for one SQLCipher connection.
 ///
-/// This lock must be shared by session establishment, encryption, and
-/// decryption for the lifetime of the Signal store set. A lock scoped to a
-/// short-lived SessionCipher or to an individual store callback is not enough:
-/// the critical section spans libsignal's complete load → ratchet → store
-/// operation.
+/// The six stores share one SQLite connection and the transaction context is
+/// connection-scoped because Rust FFI callbacks do not preserve Dart Zones.
+/// Consequently even operations for different remote devices must not overlap
+/// while the transaction is active. The lock must be shared by every
+/// SessionBuilder and SessionCipher using this store set.
 class SignalOperationLocks {
-  final Map<String, Future<void>> _tails = {};
+  Future<void> _tail = Future<void>.value();
 
-  /// Runs [operation] exclusively for the remote account/device pair.
+  /// Runs one complete establish/encrypt/decrypt operation exclusively.
   ///
-  /// Pass [remoteName] and [deviceId] from the same ProtocolAddress used by
-  /// libsignal. Keeping the key inputs as plain Dart values also lets this
-  /// utility be tested without initializing libsignal's native Rust bridge.
-  /// Operations for different addresses may proceed concurrently. The key is
-  /// length-prefixed so names containing separators cannot collide.
+  /// The address is accepted to keep call sites explicit and to make it
+  /// impossible to mistake a per-store lock for the required operation lock.
+  /// The shared connection requires global rather than per-address ordering.
   Future<T> synchronized<T>({
     required String remoteName,
     required int deviceId,
     required Future<T> Function() operation,
   }) async {
-    final key = '${remoteName.length}:$remoteName:$deviceId';
-    final previous = _tails[key] ?? Future<void>.value();
+    final previous = _tail;
     final release = Completer<void>();
-    final tail = release.future;
-    _tails[key] = tail;
-
+    _tail = release.future;
     await previous;
     try {
       return await operation();
     } finally {
       release.complete();
-      if (identical(_tails[key], tail)) {
-        _tails.remove(key);
-      }
     }
   }
 }

@@ -1,7 +1,13 @@
 # Signal storage architecture decision record
 
-**Status:** implementation candidate; not yet implemented or security-approved.  
+**Status:** partially implemented foundation; not security-approved and not ready for Signal records.  
 **Scope:** Android and iOS first. Other Flutter targets need a separate threat model.
+
+## Implemented foundation (not a completed store)
+
+The branch now pins the initial storage dependencies in `pubspec.yaml` and enables the sqlite3 SQLCipher 4 native-asset hook. It also contains `SignalStorageKeyProvider`, which provisions independent 32-byte database and record-sealing keys through `flutter_secure_storage`. Android uses Keystore-backed RSA-OAEP key wrapping with AES-GCM data encryption (compatible with the app's API 24 floor); iOS uses a non-synchronizable `first_unlock_this_device` Keychain item.
+
+The key provider deliberately fails closed if either key is missing or malformed, rather than silently generating replacement keys. Unit tests cover provisioning, repeat reads, partial provisioning, and malformed values. This is only key lifecycle groundwork: the SQLCipher database, record sealing, six store adapters, durable transaction scope, and non-backed-up rollback marker are not implemented yet. Do not treat the dependency declaration or key provider as proof that SQLCipher is loaded or that Signal records are protected.
 
 ## Why the upstream example is not production storage
 

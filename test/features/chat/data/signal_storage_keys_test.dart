@@ -33,6 +33,28 @@ void main() {
       expect(second.recordSealingKey, first.recordSealingKey);
     });
 
+    test('refuses to create new keys when an existing database has lost both keys',
+        () async {
+      final vault = _MemoryKeyVault();
+      final provider = SignalStorageKeyProvider(vault);
+
+      await expectLater(
+        provider.loadOrCreate(databaseExists: true),
+        throwsA(isA<SignalStorageKeyException>()),
+      );
+      expect(vault.values, isEmpty);
+    });
+
+    test('detects partial or complete platform key material', () async {
+      final vault = _MemoryKeyVault();
+      final provider = SignalStorageKeyProvider(vault);
+      expect(await provider.hasAnyKeyMaterial(), isFalse);
+
+      vault.values['signal.record-sealing-key.v1'] =
+          'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+      expect(await provider.hasAnyKeyMaterial(), isTrue);
+    });
+
     test('fails closed when only one key exists', () async {
       final vault = _MemoryKeyVault()
         ..values['signal.database-key.v1'] = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';

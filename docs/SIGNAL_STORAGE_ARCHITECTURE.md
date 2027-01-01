@@ -1,0 +1,76 @@
+# Signal storage architecture decision record
+
+**Status:** implementation candidate; not yet implemented or security-approved.  
+**Scope:** Android and iOS first. Other Flutter targets need a separate threat model.
+
+## Why the upstream example is not production storage
+
+The checked-in `libsignal-github-apk-build.zip` contains the exact libsignal Dart/Rust source, all six store interfaces, protocol tests, and `example_cli/lib/stores/durable_file_stores.dart`.
+
+That example is useful for understanding the callback contract and restart behaviour, but its own header explicitly says it is not production-ready: the journal is plaintext, has no per-frame checksum/compaction, and does not provide platform-grade power-loss guarantees on Apple systems. It must not be copied as Gost's storage implementation.
+
+## Candidate native storage stack
+
+The following combination is the current implementation candidate, subject to a clean dependency resolution and Android/iOS build spike before it is added to the app:
+
+- **Database and transactions:** Drift over `NativeDatabase` (`drift/native.dart`) using SQLite. Drift documents `NativeDatabase` as its recommended FFI implementation for Android and iOS and provides transaction/migration support.
+- **Database encryption:** `sqlite3` 3.x with its SQLCipher 4 build hook:
+  
+  ```yaml
+  hooks:
+    user_defines:
+      sqlite3:
+        source: sqlcipher4
+  ```
+
+  Do not add `sqlcipher_flutter_libs`: its 0.7.0+eol release is a no-op for sqlite3 3.x. The old plugin is not the SQLCipher integration path for this stack.
+- **Platform key wrapping:** `flutter_secure_storage` for two independently generated 32-byte secrets (database key and record-sealing key). On Android, explicitly evaluate the KeyStore AES configuration `AndroidOptions.biometric(enforceBiometrics: false)`; its documented AES key cipher stores the key in Android KeyStore without requiring biometric enrolment. On iOS, use a Keychain accessibility class with the `ThisDeviceOnly` property (the package exposes `KeychainAccessibility.first_unlock_this_device`). Do not use the plugin's web implementation as a native-equivalent security boundary.
+- **Record sealing:** use libsignal's public `Aes256GcmSiv` primitive to seal every serialized Signal record before inserting it into the database. Use a fresh 12-byte nonce per write, a format-version prefix, and associated data reconstructed from the database slot (record kind plus exact key/id). Never derive AAD from untrusted fields inside the encrypted blob. SQLCipher protects the database file; record sealing provides authenticated slot binding as described by upstream libsignal.
+- **Transactions:** each full libsignal operation must run against one transaction context shared by all six store adapters. The transaction must commit durably before `SessionCipher.encrypt` returns a ciphertext to the send layer or before decrypted plaintext is displayed/acknowledged. The exact transaction-context bridge for the store callbacks is still a design spike; do not implement a per-callback pseudo-transaction and call it atomic.
+- **SQLite durability:** explicitly set and test a durable journal/synchronous configuration appropriate to the supported platform. A successful store Future must not resolve before the enclosing durable commit completes.
+
+The currently published package pages observed during this review list Drift 2.36.0 and flutter_secure_storage 11.2.0. These are review-time observations, not pinned dependencies. Resolve the actual versions against the app's Flutter/Dart toolchain before changing `pubspec.yaml`.
+
+## Required rollback marker
+
+Encrypted storage does not detect a restored backup or snapshot. The database must be bound to a device-local marker that is not restored with the database:
+
+- Android: marker in the app's `no_backup` directory, separate from the encrypted database.
+- iOS: marker in a Keychain item whose accessibility is `ThisDeviceOnly`.
+
+If the marker is missing, mismatched, or cannot be read, the client must not resume the old ratchet state. It must fail closed and establish fresh sessions after an explicit recovery/reset flow. A supported, maintained way to access Android `no_backup` and to manage iOS backup exclusion still needs to be selected and verified; do not substitute the ordinary application-support directory.
+
+## Signal-specific data and behaviour
+
+All six v9.1.1 stores are required:
+
+1. `SessionStore`: serialized Double Ratchet records. Every update and delete must be durable.
+2. `IdentityKeyStore`: local identity key pair, registration ID, and remote identities. Persist the remote identity before session state can be acted upon; a missing identity write silently reopens trust-on-first-use.
+3. `PreKeyStore`: persist one-time prekeys and durably consume them on use.
+4. `SignedPreKeyStore`: retain old signed prekeys for a documented decryption grace period; deletion is durable.
+5. `KyberPreKeyStore`: remember whether a key is one-time or last-resort. One-time keys must stop being served after use. Persist the full replay-detection tuple `(kyberPreKeyId, signedPreKeyId, baseKey)` for last-resort agreements; return `false` for an already-seen agreement rather than throwing across the Rust callback boundary.
+6. `SenderKeyStore`: serialized group sender-key records are secret ratchet state and receive the same encryption, durability, and transaction guarantees.
+
+The complete `SessionBuilder` / `SessionCipher` operation must be serialized per remote `ProtocolAddress`. Store-level locks are insufficient. Identity mismatch handling must branch on `LibSignalErrorCode.untrustedIdentity`, preserve the old trusted key, and require explicit user verification before changing it.
+
+## Blocking validation gates before implementation
+
+- [ ] Resolve Drift/sqlite3/SQLCipher hook and flutter_secure_storage versions with the project's actual Flutter stable toolchain.
+- [ ] Prove SQLCipher is the library actually loaded on Android and iOS; assert that a wrong key cannot open the database.
+- [ ] Prove encrypted database and sealed record blobs contain no plaintext serialized Signal material.
+- [ ] Prove the platform key is not stored in ordinary preferences/files and cannot be restored onto a different device.
+- [ ] Select and test a real non-backed-up rollback-marker implementation on both platforms.
+- [ ] Demonstrate one durable transaction across the six callback adapters, including injected write/commit failures.
+- [ ] Demonstrate restart/reopen and ratchet continuation for every store.
+- [ ] Test one-time EC and Kyber consumption, last-resort Kyber replay rejection, identity-change rejection, and concurrent same-address operations.
+- [ ] Verify Android and iOS native builds. CI currently builds Android only; an iOS build/test lane is still needed.
+
+Until every relevant gate is satisfied, no Signal session service is wired to the relay and no E2E claim is made.
+
+## Sources reviewed
+
+- Upstream libsignal 9.1.1 source in the repository archive, including `lib/src/stores/*`, `lib/src/protocol/session_builder.dart`, `lib/src/protocol/session_cipher.dart`, `example_cli/lib/stores/durable_file_stores.dart`, and `SECURITY.md`.
+- [libsignal 9.1.1 package source](https://github.com/djx-y-z/libsignal_dart/tree/v9.1.1)
+- [Drift supported platforms](https://drift.simonbinder.eu/platforms/)
+- [sqlite3 v3 upgrade and SQLCipher hook configuration](https://github.com/simolus3/sqlite3.dart/blob/main/UPGRADING_TO_V3.md)
+- [flutter_secure_storage 11.2.0 documentation](https://pub.dev/packages/flutter_secure_storage)

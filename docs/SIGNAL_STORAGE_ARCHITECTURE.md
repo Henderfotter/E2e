@@ -29,7 +29,9 @@ The following combination is the current implementation candidate, subject to a 
 - **Transactions:** each full libsignal operation must run against one transaction context shared by all six store adapters. The transaction must commit durably before `SessionCipher.encrypt` returns a ciphertext to the send layer or before decrypted plaintext is displayed/acknowledged. The exact transaction-context bridge for the store callbacks is still a design spike; do not implement a per-callback pseudo-transaction and call it atomic.
 - **SQLite durability:** explicitly set and test a durable journal/synchronous configuration appropriate to the supported platform. A successful store Future must not resolve before the enclosing durable commit completes.
 
-The currently published package pages observed during this review list Drift 2.36.0 and flutter_secure_storage 11.2.0. These are review-time observations, not pinned dependencies. Resolve the actual versions against the app's Flutter/Dart toolchain before changing `pubspec.yaml`.
+The package metadata observed during this review lists Drift 2.36.0, sqlite3 3.9.5, and flutter_secure_storage 11.2.0. Drift 2.36.0 and sqlite3 3.9.5 both declare Dart 3.10 support, which matches the app's declared Dart lower bound and the libsignal 9.1.1 package requirement. These are review-time observations, not pinned dependencies; a Flutter 3.38.4 dependency-resolution and native build spike is still required before changing `pubspec.yaml`.
+
+A no-backup directory plugin (`path_manager`) was inspected as a possible rollback-marker helper, but is not selected yet. Android still requires explicit backup/data-extraction XML rules for the no-backup subdirectory, and the plugin's native FFI/JNI implementation needs an independent source and build review. Do not treat the marker requirement as solved by selecting a package.
 
 ## Required rollback marker
 
@@ -55,11 +57,11 @@ The complete `SessionBuilder` / `SessionCipher` operation must be serialized per
 
 ## Blocking validation gates before implementation
 
-- [ ] Resolve Drift/sqlite3/SQLCipher hook and flutter_secure_storage versions with the project's actual Flutter stable toolchain.
+- [ ] Resolve Drift 2.36.x, sqlite3 3.9.x/SQLCipher hook and flutter_secure_storage versions with the project's actual Flutter stable toolchain.
 - [ ] Prove SQLCipher is the library actually loaded on Android and iOS; assert that a wrong key cannot open the database.
 - [ ] Prove encrypted database and sealed record blobs contain no plaintext serialized Signal material.
 - [ ] Prove the platform key is not stored in ordinary preferences/files and cannot be restored onto a different device.
-- [ ] Select and test a real non-backed-up rollback-marker implementation on both platforms.
+- [ ] Select and test a real non-backed-up rollback-marker implementation on both platforms; include Android backup/data-extraction rules.
 - [ ] Demonstrate one durable transaction across the six callback adapters, including injected write/commit failures.
 - [ ] Demonstrate restart/reopen and ratchet continuation for every store.
 - [ ] Test one-time EC and Kyber consumption, last-resort Kyber replay rejection, identity-change rejection, and concurrent same-address operations.
@@ -73,4 +75,5 @@ Until every relevant gate is satisfied, no Signal session service is wired to th
 - [libsignal 9.1.1 package source](https://github.com/djx-y-z/libsignal_dart/tree/v9.1.1)
 - [Drift supported platforms](https://drift.simonbinder.eu/platforms/)
 - [sqlite3 v3 upgrade and SQLCipher hook configuration](https://github.com/simolus3/sqlite3.dart/blob/main/UPGRADING_TO_V3.md)
+- [sqlite3 3.9.5 package metadata](https://pub.dev/packages/sqlite3/versions/3.9.5)
 - [flutter_secure_storage 11.2.0 documentation](https://pub.dev/packages/flutter_secure_storage)

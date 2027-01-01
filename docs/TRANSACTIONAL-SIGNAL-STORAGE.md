@@ -2,7 +2,9 @@
 
 ## Status
 
-Design specification only. The current `SecureSignalStores` and `SignalIdentityVault` use independent `FlutterSecureStorage` key/value writes. They are not transactional and must not be used as the source for a cloud backup snapshot. No storage migration or database implementation is enabled by this document.
+The profile-scoped vault currently stores one AES-256-GCM authenticated envelope per profile, inside the Android vault file protected by the hardware-backed Android Keystore device secret. `ProfileScopedSecureStorage` now supports an account-wide transaction callback: Signal store callbacks stage changes in memory and persist one complete authenticated envelope at commit. Exceptions discard staged changes. `SignalMessagingService` requires this transactional interface and fails closed if a non-transactional store is supplied.
+
+This is an interim atomicity improvement, **not SQLCipher** and not a completed database migration. It still rewrites the profile envelope for each committed Signal operation and does not provide database-level query isolation. The SQLCipher migration below remains a separate production hardening item. Do not claim cloud backup or rollback protection is complete.
 
 ## Requirements
 
@@ -15,7 +17,7 @@ Design specification only. The current `SecureSignalStores` and `SignalIdentityV
 
 ## Storage model
 
-Use one encrypted SQLite database per stable internal Gost account UUID. Store serialized libsignal records as opaque byte arrays; do not reinterpret or transform cryptographic record formats.
+Use one encrypted SQLite database per stable internal Gost account UUID. Preserve the existing hardware-backed vault key and AES-GCM profile protection during migration; never replace the vault key or regenerate a Signal identity when the database key is unavailable. Store serialized libsignal records as opaque byte arrays; do not reinterpret or transform cryptographic record formats.
 
 Suggested tables:
 

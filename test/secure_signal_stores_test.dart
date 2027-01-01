@@ -67,6 +67,21 @@ void main() {
     expect(saved.single['deliveryState'], 'sent');
   });
 
+  test('Signal transaction rolls back every staged mutation after failure', () async {
+    final storage = _MemoryKeyValueStore();
+    await storage.write(key: 'before', value: 'stable');
+    await expectLater(
+      runGostTransaction(storage, () async {
+        await storage.write(key: 'session', value: 'advanced');
+        await storage.delete(key: 'before');
+        throw StateError('simulated ratchet persistence failure');
+      }),
+      throwsStateError,
+    );
+    expect(await storage.read(key: 'before'), 'stable');
+    expect(await storage.read(key: 'session'), isNull);
+  });
+
   test('signed and Kyber pre-key stores support the IDs written by the manager', () async {
     await LibSignal.init();
     final storage = _MemoryKeyValueStore();
@@ -113,7 +128,7 @@ void main() {
   });
 }
 
-class _MemoryKeyValueStore implements GostKeyValueStore {
+class _MemoryKeyValueStore implements TransactionalGostKeyValueStore {
   final Map<String, String> values = {};
 
   @override
@@ -140,6 +155,19 @@ class _MemoryKeyValueStore implements GostKeyValueStore {
     this.values
       ..clear()
       ..addAll(values);
+  }
+
+  @override
+  Future<T> transaction<T>(Future<T> Function() action) async {
+    final snapshot = Map<String, String>.from(values);
+    try {
+      return await action();
+    } catch (_) {
+      values
+        ..clear()
+        ..addAll(snapshot);
+      rethrow;
+    }
   }
 
   @override

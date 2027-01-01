@@ -215,7 +215,9 @@ class ProfileScopedSecureStorage implements TransactionalGostKeyValueStore {
       _locked(() async {
         final values = await _loadUnlocked();
         values.remove(key);
-        if (values.isEmpty) {
+        if (identical(Zone.current[_transactionZoneKey], this)) {
+          await _saveUnlocked(values);
+        } else if (values.isEmpty) {
           final containerRaw = await _storage.read(key: storageContainerKey);
           if (containerRaw != null) {
             final container = Map<String, dynamic>.from(

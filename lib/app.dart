@@ -44,12 +44,12 @@ class _AuthGateState extends State<_AuthGate> {
     final signedIn = state.session != null;
     if (signedIn == _signedIn) return;
 
-    final previousStorage = _storageFuture;
     setState(() {
       _signedIn = signedIn;
-      _storageFuture = signedIn ? SignalStorageRuntime.open() : null;
+      // Keep the one database connection alive across sign-out/sign-in
+      // transitions so two runtimes cannot race on the same SQLCipher file.
+      if (signedIn) _storageFuture ??= SignalStorageRuntime.open();
     });
-    if (!signedIn) _closeStorage(previousStorage);
   }
 
   void _closeStorage(Future<SignalStorageRuntime>? future) {

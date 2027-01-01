@@ -1,0 +1,484 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:cryptography/cryptography.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:sqflite_sqlcipher/sqflite.dart';
+
+import 'gost_key_value_store.dart';
+
+/// Per-profile SQLCipher database. A random 256-bit database key is wrapped
+/// with the unlocked profile key and stored in Keystore-backed secure storage.
+/// The PIN is never used as a database key.
+class SqlCipherProfileStorage implements TransactionalGostKeyValueStore {
+  SqlCipherProfileStorage({
+    required Uint8List blobKey,
+    required this.blobName,
+    FlutterSecureStorage? storage,
+  })  : _profileKey = Uint8List.fromList(blobKey),
+        _secureStorage = storage ?? const FlutterSecureStorage();
+
+  static const _keyContainerKey = 'gost.sqlcipher.keys.v1';
+  static const _keyContainerVersion = 1;
+  static const _schemaVersion = 1;
+  static const _aadPrefix = 'gost/sqlcipher-db-key/v1/';
+  static const _transactionZoneKey = Object();
+
+  final Uint8List _profileKey;
+  final String blobName;
+  final FlutterSecureStorage _secureStorage;
+  final AesGcm _aead = AesGcm.with256bits();
+
+  static final Map<String, Future<void>> _tails = <String, Future<void>>{};
+  static Future<void> _metadataTail = Future<void>.value();
+
+  Future<void> _tail = Future<void>.value();
+  Future<Database>? _databaseFuture;
+  bool _closed = false;
+
+  Future<T> _withLock<T>(Future<T> Function() action) {
+    final context = Zone.current[_transactionZoneKey];
+    if (context is _SqlTransactionContext && identical(context.owner, this)) {
+      return action();
+    }
+    final lockKey = 'sqlcipher/$blobName';
+    final previous = _tails[lockKey] ?? Future<void>.value();
+    final done = Completer<void>();
+    _tails[lockKey] = done.future;
+    _tail = done.future;
+    return () async {
+      await previous;
+      try {
+        if (_closed) throw StateError('Profile SQLCipher storage is closed.');
+        return await action();
+      } finally {
+        done.complete();
+        if (identical(_tails[lockKey], done.future)) _tails.remove(lockKey);
+      }
+    }();
+  }
+
+  static Future<T> _withMetadataLock<T>(Future<T> Function() action) async {
+    final previous = _metadataTail;
+    final done = Completer<void>();
+    _metadataTail = done.future;
+    await previous;
+    try {
+      return await action();
+    } finally {
+      done.complete();
+    }
+  }
+
+  Future<Map<String, dynamic>> _readKeyContainer() async {
+    final raw = await _secureStorage.read(key: _keyContainerKey);
+    if (raw == null) {
+      return <String, dynamic>{
+        'version': _keyContainerVersion,
+        'profiles': <String, dynamic>{},
+      };
+    }
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map ||
+        decoded['version'] != _keyContainerVersion ||
+        decoded['profiles'] is! Map) {
+      throw StateError('SQLCipher key metadata is invalid. Recovery is required.');
+    }
+    return <String, dynamic>{
+      'version': _keyContainerVersion,
+      'profiles': Map<String, dynamic>.from(decoded['profiles'] as Map),
+    };
+  }
+
+  Future<void> _writeKeyContainer(Map<String, dynamic> container) async {
+    final encoded = jsonEncode(container);
+    await _secureStorage.write(key: _keyContainerKey, value: encoded);
+    if (await _secureStorage.read(key: _keyContainerKey) != encoded) {
+      throw StateError('SQLCipher key metadata was not persisted.');
+    }
+  }
+
+  Future<String> _databasePath() async {
+    final digest = await Sha256().hash(utf8.encode(blobName));
+    final name = digest.bytes
+        .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+        .join();
+    return '${await getDatabasesPath()}/gost_profile_$name.db';
+  }
+
+  Future<Map<String, dynamic>> _sealKey(Uint8List databaseKey) async {
+    final nonce = _aead.newNonce();
+    final box = await _aead.encrypt(
+      databaseKey,
+      secretKey: SecretKey(_profileKey),
+      nonce: nonce,
+      aad: utf8.encode('$_aadPrefix$blobName'),
+    );
+    return <String, dynamic>{
+      'v': 1,
+      'n': base64Encode(box.nonce),
+      'c': base64Encode(box.cipherText),
+      'm': base64Encode(box.mac.bytes),
+    };
+  }
+
+  Future<Uint8List> _unsealKey(Object? raw) async {
+    if (raw is! Map ||
+        raw['v'] != 1 ||
+        raw['n'] is! String ||
+        raw['c'] is! String ||
+        raw['m'] is! String) {
+      throw StateError('The SQLCipher database key is invalid. Recovery is required.');
+    }
+    try {
+      final clear = await _aead.decrypt(
+        SecretBox(
+          base64Decode(raw['c'] as String),
+          nonce: base64Decode(raw['n'] as String),
+          mac: Mac(base64Decode(raw['m'] as String)),
+        ),
+        secretKey: SecretKey(_profileKey),
+        aad: utf8.encode('$_aadPrefix$blobName'),
+      );
+      if (clear.length != 32) {
+        clear.fillRange(0, clear.length, 0);
+        throw StateError('The SQLCipher database key has an invalid length.');
+      }
+      return Uint8List.fromList(clear);
+    } on StateError {
+      rethrow;
+    } catch (_) {
+      throw StateError('The SQLCipher database key cannot be opened. Recovery is required.');
+    }
+  }
+
+  Future<({Uint8List key, bool initialized})> _loadOrCreateDatabaseKey(
+    String path,
+  ) {
+    return _withMetadataLock(() async {
+      final container = await _readKeyContainer();
+      final profiles = Map<String, dynamic>.from(container['profiles'] as Map);
+      final entry = profiles[blobName];
+      final databaseExists = await File(path).exists();
+
+      if (entry == null) {
+        if (databaseExists) {
+          throw StateError(
+            'An encrypted Signal database exists but its key metadata is missing. '
+            'The database will not be replaced.',
+          );
+        }
+        final key = Uint8List.fromList(
+          List<int>.generate(32, (_) => Random.secure().nextInt(256)),
+        );
+        try {
+          profiles[blobName] = <String, dynamic>{
+            'wrapped': await _sealKey(key),
+            'initialized': false,
+          };
+          container['profiles'] = profiles;
+          await _writeKeyContainer(container);
+          return (key: key, initialized: false);
+        } catch (_) {
+          key.fillRange(0, key.length, 0);
+          rethrow;
+        }
+      }
+
+      if (entry is! Map || entry['initialized'] is! bool) {
+        throw StateError('SQLCipher profile metadata is malformed. Recovery is required.');
+      }
+      final initialized = entry['initialized'] as bool;
+      if (initialized && !databaseExists) {
+        throw StateError(
+          'The protected Signal database is missing. A new identity will not be generated.',
+        );
+      }
+      return (
+        key: await _unsealKey(entry['wrapped']),
+        initialized: initialized,
+      );
+    });
+  }
+
+  Future<Database> _openDatabase() {
+    final existing = _databaseFuture;
+    if (existing != null) return existing;
+    final opening = _openAndValidate();
+    _databaseFuture = opening;
+    return opening;
+  }
+
+  Future<void> _configure(Database db) async {
+    await db.execute('PRAGMA cipher_memory_security = ON');
+    await db.execute('PRAGMA secure_delete = ON');
+    await db.execute('PRAGMA foreign_keys = ON');
+    await db.execute('PRAGMA journal_mode = DELETE');
+    await db.execute('PRAGMA synchronous = FULL');
+  }
+
+  Future<Database> _openAndValidate() async {
+    final path = await _databasePath();
+    final keyMaterial = await _loadOrCreateDatabaseKey(path);
+    final password = base64UrlEncode(keyMaterial.key);
+    Database? database;
+    try {
+      database = await openDatabase(
+        path,
+        password: password,
+        version: _schemaVersion,
+        onConfigure: _configure,
+        onCreate: (db, version) async {
+          await db.execute(
+            'CREATE TABLE gost_kv (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)',
+          );
+          await db.execute(
+            'CREATE TABLE gost_meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)',
+          );
+        },
+      );
+      await _verifyIntegrity(database);
+
+      final marker = await database.query(
+        'gost_meta',
+        columns: <String>['value'],
+        where: 'key = ?',
+        whereArgs: <Object>['migration_complete'],
+        limit: 1,
+      );
+
+      if (marker.isEmpty) {
+        final legacy = ProfileScopedSecureStorage(
+          blobKey: _profileKey,
+          blobName: blobName,
+          storage: _secureStorage,
+        );
+        try {
+          final legacyValues = await legacy.readAll();
+          await database.transaction((txn) async {
+            for (final entry in legacyValues.entries) {
+              await txn.insert(
+                'gost_kv',
+                <String, Object>{'key': entry.key, 'value': entry.value},
+                conflictAlgorithm: ConflictAlgorithm.abort,
+              );
+            }
+            await txn.insert(
+              'gost_meta',
+              <String, Object>{
+                'key': 'schema_version',
+                'value': _schemaVersion.toString(),
+              },
+              conflictAlgorithm: ConflictAlgorithm.replace,
+            );
+            await txn.insert(
+              'gost_meta',
+              <String, Object>{
+                'key': 'migration_complete',
+                'value': '1',
+              },
+              conflictAlgorithm: ConflictAlgorithm.replace,
+            );
+          });
+        } finally {
+          await legacy.close();
+        }
+      } else if (marker.single['value'] != '1') {
+        throw StateError('SQLCipher migration marker is invalid.');
+      }
+
+      await _verifyIntegrity(database);
+      await database.close();
+      database = null;
+
+      // Reopen with the wrapped key before retiring the legacy records.
+      database = await openDatabase(
+        path,
+        password: password,
+        onConfigure: _configure,
+      );
+      await _verifyIntegrity(database);
+      final reopenedMarker = await database.query(
+        'gost_meta',
+        columns: <String>['value'],
+        where: 'key = ?',
+        whereArgs: <Object>['migration_complete'],
+        limit: 1,
+      );
+      if (reopenedMarker.length != 1 ||
+          reopenedMarker.single['value'] != '1') {
+        throw StateError('SQLCipher database failed its reopen validation.');
+      }
+
+      await _withMetadataLock(() async {
+        final container = await _readKeyContainer();
+        final profiles = Map<String, dynamic>.from(container['profiles'] as Map);
+        final entry = profiles[blobName];
+        if (entry is! Map) {
+          throw StateError('SQLCipher key metadata disappeared during migration.');
+        }
+        profiles[blobName] = <String, dynamic>{
+          'wrapped': entry['wrapped'],
+          'initialized': true,
+        };
+        container['profiles'] = profiles;
+        await _writeKeyContainer(container);
+      });
+
+      final legacy = ProfileScopedSecureStorage(
+        blobKey: _profileKey,
+        blobName: blobName,
+        storage: _secureStorage,
+      );
+      try {
+        await legacy.retireLegacyProfileData();
+      } finally {
+        await legacy.close();
+      }
+      return database;
+    } catch (_) {
+      await database?.close();
+      _databaseFuture = null;
+      rethrow;
+    } finally {
+      keyMaterial.key.fillRange(0, keyMaterial.key.length, 0);
+    }
+  }
+
+  Future<void> _verifyIntegrity(Database database) async {
+    final quick = await database.rawQuery('PRAGMA quick_check');
+    if (quick.isEmpty ||
+        quick.any((row) => row.values.any((value) => value != 'ok'))) {
+      throw StateError('SQLCipher database integrity check failed.');
+    }
+    final cipher = await database.rawQuery('PRAGMA cipher_integrity_check');
+    if (cipher.isNotEmpty &&
+        cipher.any((row) => row.values.any((value) => value != 'ok'))) {
+      throw StateError('SQLCipher encrypted-page integrity check failed.');
+    }
+  }
+
+  Future<DatabaseExecutor> _executor() async {
+    final context = Zone.current[_transactionZoneKey];
+    if (context is _SqlTransactionContext && identical(context.owner, this)) {
+      return context.executor;
+    }
+    return _openDatabase();
+  }
+
+  @override
+  Future<String?> read({required String key}) => _withLock(() async {
+        final executor = await _executor();
+        final rows = await executor.query(
+          'gost_kv',
+          columns: <String>['value'],
+          where: 'key = ?',
+          whereArgs: <Object>[key],
+          limit: 1,
+        );
+        return rows.isEmpty ? null : rows.single['value'] as String;
+      });
+
+  @override
+  Future<void> write({required String key, required String value}) =>
+      _withLock(() async {
+        final executor = await _executor();
+        await executor.insert(
+          'gost_kv',
+          <String, Object>{'key': key, 'value': value},
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      });
+
+  @override
+  Future<void> delete({required String key}) => _withLock(() async {
+        final executor = await _executor();
+        await executor.delete(
+          'gost_kv',
+          where: 'key = ?',
+          whereArgs: <Object>[key],
+        );
+      });
+
+  @override
+  Future<bool> containsKey({required String key}) => _withLock(() async {
+        final executor = await _executor();
+        final rows = await executor.query(
+          'gost_kv',
+          columns: <String>['key'],
+          where: 'key = ?',
+          whereArgs: <Object>[key],
+          limit: 1,
+        );
+        return rows.isNotEmpty;
+      });
+
+  @override
+  Future<Map<String, String>> readAll() => _withLock(() async {
+        final executor = await _executor();
+        final rows = await executor.query('gost_kv');
+        return <String, String>{
+          for (final row in rows) row['key'] as String: row['value'] as String,
+        };
+      });
+
+  @override
+  Future<void> replaceAll(Map<String, String> values) => transaction(() async {
+        final executor = await _executor();
+        await executor.delete('gost_kv');
+        for (final entry in values.entries) {
+          await executor.insert(
+            'gost_kv',
+            <String, Object>{'key': entry.key, 'value': entry.value},
+          );
+        }
+      });
+
+  @override
+  Future<T> transaction<T>(Future<T> Function() action) {
+    final context = Zone.current[_transactionZoneKey];
+    if (context is _SqlTransactionContext && identical(context.owner, this)) {
+      return action();
+    }
+    return _withLock(() async {
+      final database = await _openDatabase();
+      return database.transaction((txn) async {
+        return runZoned(
+          action,
+          zoneValues: <Object, Object>{
+            _transactionZoneKey: _SqlTransactionContext(this, txn),
+          },
+        );
+      });
+    });
+  }
+
+  @override
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    await _tail;
+    final future = _databaseFuture;
+    if (future != null) {
+      final database = await future;
+      await database.close();
+    }
+    _profileKey.fillRange(0, _profileKey.length, 0);
+  }
+
+  @override
+  void dispose() {
+    if (_closed) return;
+    unawaited(close());
+  }
+}
+
+class _SqlTransactionContext {
+  const _SqlTransactionContext(this.owner, this.executor);
+
+  final SqlCipherProfileStorage owner;
+  final DatabaseExecutor executor;
+}

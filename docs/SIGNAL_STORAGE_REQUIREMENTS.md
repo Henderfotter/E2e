@@ -15,12 +15,13 @@ This document records the verified integration contract for `libsignal 9.1.1`. I
 1. **No in-memory stores for real conversations.** They lose the ratchet on process restart.
 2. **Encrypt at rest.** Persist serialized Signal records only inside an authenticated encrypted database. Keep the database key wrapped by the platform keystore; do not put private keys or database keys in preferences or ordinary files.
 3. **Durable-before-release.** A session update and all associated identity/prekey mutations must be durable before ciphertext is sent, and before decrypted plaintext is displayed or acknowledged. A successful Future from a store callback must mean the write is durable.
-4. **Serialize the complete protocol operation per remote address.** Hold one shared per-address lock around the entire `SessionBuilder`, `SessionCipher.encrypt`, and `SessionCipher.decrypt` call. A lock inside an individual store callback is insufficient.
+4. **Serialize the complete protocol operation per remote address.** Hold one shared per-address lock around the entire `SessionBuilder`, `SessionCipher.encrypt`, and `SessionCipher.decrypt` call. A lock inside an individual store callback is insufficient. A reusable `SignalOperationLocks` helper now exists in `lib/features/chat/data/signal_operation_locks.dart`; its unit tests cover same-device ordering, independent-device concurrency, and collision-safe keys. It is not yet wired into a session service, so this invariant is not yet enforced by the app.
 5. **Atomicity.** Prefer one database transaction around each complete protocol operation so session, identity, and prekey updates commit together.
 6. **Rollback detection.** At-rest encryption does not prevent backup/snapshot rollback. Bind the encrypted store to a marker in non-backed-up platform storage; if the marker is missing or mismatched, do not resume old ratchets. Require fresh sessions.
 7. **Prekey consumption is durable.** One-time prekeys and one-time Kyber prekeys must not become available again after successful use. Distinguish Kyber one-time keys from last-resort keys, and persist replay-detection state for last-resort agreements.
 8. **Identity changes are user-mediated.** A presented identity mismatch must be surfaced as a safety-number change. Never silently replace a previously trusted identity.
-9. **Store callbacks must not throw across the Rust bridge.** The library documents callback failures as bridge panics; validate and handle storage errors at a boundary that cannot corrupt protocol state.
+9. **Respect libsignal write ordering.** In libsignal 9.1.1, identity persistence precedes session persistence on pre-key session establishment and Whisper-message decryption. Keep that order when implementing custom orchestration, and still use an atomic transaction where possible; correct callback ordering alone does not make multiple store writes atomic.
+10. **Store callbacks must not throw across the Rust bridge.** Validate and handle storage errors at a boundary that cannot corrupt protocol state; do not allow unhandled storage exceptions to cross the Rust bridge.
 
 ## Relay contract verified from the deployed `gost-relay`
 
@@ -44,7 +45,7 @@ This document records the verified integration contract for `libsignal 9.1.1`. I
 
 ## Current status
 
-Gost currently initializes libsignal and has a ciphertext-only relay transport, but it does not yet implement the stores, session lifecycle, encryption/decryption, or UI integration above. End-to-end encryption is **not active**. Do not use Gost for sensitive communication until all gates pass and the implementation receives security review.
+Gost currently initializes libsignal, has a ciphertext-only relay transport, and includes a tested but not-yet-wired per-device operation-lock utility. It does not yet implement the stores, session lifecycle, encryption/decryption, or UI integration above. End-to-end encryption is **not active**. Do not use Gost for sensitive communication until all gates pass and the implementation receives security review.
 
 ## References
 

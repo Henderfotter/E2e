@@ -108,7 +108,14 @@ class SqlCipherProfileStorage implements TransactionalGostKeyValueStore {
     final name = digest.bytes
         .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
         .join();
-    return '${await getDatabasesPath()}/gost_profile_$name.db';
+    final path = await _deviceChannel.invokeMethod<String>(
+      'signalDatabasePath',
+      <String, Object>{'fileName': 'gost_profile_$name.db'},
+    );
+    if (path == null || path.isEmpty) {
+      throw StateError('The protected SQLCipher database path is unavailable.');
+    }
+    return path;
   }
 
   Future<Map<String, dynamic>> _sealKey(Uint8List databaseKey) async {

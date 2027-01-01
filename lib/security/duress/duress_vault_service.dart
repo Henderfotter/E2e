@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:duress/duress.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../gost_key_value_store.dart';
@@ -82,11 +83,16 @@ class DuressVaultService {
       }
     }
     _SetupFiles(path).discardDraft();
+    await const MethodChannel('duress/device').invokeMethod<void>(
+      'deleteSignalDatabasesAfterVaultReset',
+      <String, Object>{'path': path},
+    );
 
     const secure = FlutterSecureStorage();
     final secureValues = await secure.readAll();
     for (final key in secureValues.keys.where((key) =>
         key == ProfileScopedSecureStorage.storageContainerKey ||
+        key == 'gost.sqlcipher.keys.v1' ||
         key.startsWith('gost.signal.') ||
         (key == 'gost.conversation.secure.v1' || key.startsWith('gost.conversation.secure.v1.')))) {
       await secure.delete(key: key);

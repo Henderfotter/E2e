@@ -7,12 +7,11 @@ import 'package:libsignal/libsignal.dart';
 import 'signal_identity_vault.dart';
 import 'gost_key_value_store.dart';
 
-/// Secure-storage-backed implementations of libsignal's direct-message stores.
+/// SQLCipher-backed implementations of libsignal's direct-message stores.
 ///
-/// All callbacks await the platform storage write before returning. The app
-/// must additionally serialize complete cipher operations per remote address.
-/// This storage adapter is a first integration step; backup rollback protection
-/// and a transactional durable database are still required before production.
+/// All callbacks await the active SQL transaction. Signal operations are
+/// serialized account-wide and committed atomically by SqlCipherProfileStorage.
+/// Backup rollback protection and recovery validation remain separate gates.
 class SecureSignalStores implements SessionStore, IdentityKeyStore,
     PreKeyStore, SignedPreKeyStore, KyberPreKeyStore, SenderKeyStore {
   SecureSignalStores({

@@ -69,11 +69,13 @@ public class GostDeviceMarkerPlugin: NSObject, FlutterPlugin {
   private func writeMarker(_ value: String, result: @escaping FlutterResult) {
     let data = Data(value.utf8)
     let query = baseQuery()
-    let attributes: [String: Any] = [
-      kSecValueData as String: data,
-      kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+    let updateAttributes: [String: Any] = [
+      kSecValueData as String: data
     ]
-    let updateStatus = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+    let updateStatus = SecItemUpdate(
+      query as CFDictionary,
+      updateAttributes as CFDictionary
+    )
     if updateStatus == errSecSuccess {
       result(nil)
       return
@@ -87,7 +89,9 @@ public class GostDeviceMarkerPlugin: NSObject, FlutterPlugin {
       return
     }
     var addQuery = query
-    attributes.forEach { addQuery[$0.key] = $0.value }
+    addQuery[kSecValueData as String] = data
+    addQuery[kSecAttrAccessible as String] =
+      kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
     let addStatus = SecItemAdd(addQuery as CFDictionary, nil)
     if addStatus == errSecSuccess {
       result(nil)

@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -166,7 +167,7 @@ void main() {
     );
     final record = [9, 8, 7, 6];
 
-    await stores.senderKeys.storeSenderKey(name, record);
+    await stores.senderKeys.storeSenderKey(name, Uint8List.fromList(record));
 
     expect(await stores.senderKeys.loadSenderKey(name), record);
   });

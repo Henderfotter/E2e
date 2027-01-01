@@ -258,6 +258,7 @@ class GostRuntime {
       // Only claim a one-time key after the current identity still matches the
       // fingerprint the user approved. Re-check the claimed bundle as well.
       bundle = await directory.fetchBundle(proposal.peerId, claimPreKey: true);
+      await _verifyPeerIdentityHistory(directory, proposal.peerId, bundle.identityKey());
       if (base64Encode(bundle.identityKey()) !=
           base64Encode(proposal.bundle.identityKey())) {
         throw StateError('Kontaktens Signal-identitet ändrades under verifieringen. Börja om med ett nytt säkerhetsnummer.');

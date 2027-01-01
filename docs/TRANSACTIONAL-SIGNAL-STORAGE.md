@@ -6,7 +6,7 @@
 
 Existing AES-256-GCM profile envelopes are migrated transactionally into SQLCipher. The migration keeps the old envelope until the new database has been committed, closed, reopened with its wrapped key, and passed SQLite and SQLCipher integrity checks. Missing database files, missing key metadata, wrong keys, and malformed legacy data fail closed; startup must not silently generate a replacement Signal identity. A migration-complete marker makes interrupted migration restartable.
 
-Signal identity creation, pre-key pool creation, restore-time pre-key rotation, peer identity pinning, session establishment, encryption and decryption use the account-wide transaction coordinator. Existing remote identity keys cannot be replaced implicitly. Startup also deserializes and checks the IDs of retained one-time, signed and Kyber pre-key records.
+Signal identity creation, pre-key pool creation, restore-time pre-key rotation, peer identity pinning, session establishment, encryption and decryption use the account-wide transaction coordinator. Existing remote identity keys cannot be replaced implicitly. Startup also deserializes and checks the IDs and public-manifest matches of retained one-time, signed and Kyber pre-key records. Consumed one-time prekeys are replenished with monotonically increasing IDs inside the same transaction before the updated public bundle is published.
 
 **Verification gate:** the SQLCipher Android integration test and CI build must pass before this change is considered validated. Backup rollback protection, tested end-to-end backup/restore, and independent security review are not implemented by this change.
 

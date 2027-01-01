@@ -51,6 +51,15 @@ class SignalIdentityVault {
 
   Future<void> initialize() async {
     if (isReady) return;
+    try {
+      await runGostTransaction(_storage, _initialize);
+    } catch (_) {
+      dispose();
+      rethrow;
+    }
+  }
+
+  Future<void> _initialize() async {
     await LibSignal.init();
     final encoded = await _storage.read(key: _identityKey);
     final savedRegistration = await _storage.read(key: _registrationKey);

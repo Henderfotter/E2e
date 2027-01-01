@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'signal_encrypted_database.dart';
 import 'signal_storage_keys.dart';
 import 'signal_rollback_guard.dart';
+import 'signal_protocol_service.dart';
 import 'sqlcipher_signal_stores.dart';
 
 /// Open native, encrypted Signal storage in the app's private support folder.
@@ -19,6 +20,9 @@ final class SignalStorageRuntime {
 
   final SignalEncryptedDatabase database;
   final SqlCipherSignalStores stores;
+
+  SignalProtocolService protocol(ProtocolAddress localAddress) =>
+      SignalProtocolService(localAddress: localAddress, stores: stores);
 
   static Future<SignalStorageRuntime> open({
     SignalKeyVault? keyVault,

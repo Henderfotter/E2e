@@ -70,17 +70,28 @@ final class SignalStorageKeyProvider {
   final SignalKeyVault _vault;
   final Random _random;
 
+  /// Whether any part of the key set already exists in platform storage.
+  /// Used to detect loss of both the database and device-local marker.
+  Future<bool> hasAnyKeyMaterial() async =>
+      await _vault.read(_databaseKeyName) != null ||
+      await _vault.read(_recordKeyName) != null;
+
   /// Loads existing keys or provisions both on a genuinely new installation.
   ///
   /// The two values are generated independently and never written to ordinary
   /// preferences or application files. The caller must still establish and
   /// verify the separate non-backed-up rollback marker before opening a
   /// previously existing database.
-  Future<SignalStorageKeys> loadOrCreate() async {
+  Future<SignalStorageKeys> loadOrCreate({bool databaseExists = false}) async {
     final databaseValue = await _vault.read(_databaseKeyName);
     final recordValue = await _vault.read(_recordKeyName);
 
     if (databaseValue == null && recordValue == null) {
+      if (databaseExists) {
+        throw const SignalStorageKeyException(
+          'Signal database exists but platform keys are missing; refusing to create replacement keys.',
+        );
+      }
       final databaseKey = _newKey();
       final recordKey = _newKey();
 

@@ -157,6 +157,28 @@ void main() {
       expect(contents.toString(), isNot(contains(plaintext)));
     });
 
+    test('persists sealed records across a database restart', () async {
+      final directory = await Directory.systemTemp.createTemp('gost-restart-');
+      addTearDown(() => directory.delete(recursive: true));
+      final path = '${directory.path}/signal.db';
+      final first = SignalEncryptedDatabase.open(path: path, keys: keys);
+      await first.putRecord(
+        store: 'sessions',
+        key: 'restart:1',
+        value: [11, 22, 33, 44],
+      );
+      await first.putMetadata('registration', [0, 0, 0, 42]);
+      await first.close();
+
+      final reopened = SignalEncryptedDatabase.open(path: path, keys: keys);
+      addTearDown(reopened.close);
+      expect(
+        await reopened.getRecord(store: 'sessions', key: 'restart:1'),
+        [11, 22, 33, 44],
+      );
+      expect(await reopened.getMetadata('registration'), [0, 0, 0, 42]);
+    });
+
     test('a wrong database key cannot reopen an existing database', () async {
       final directory = await Directory.systemTemp.createTemp('gost-signal-');
       addTearDown(() => directory.delete(recursive: true));

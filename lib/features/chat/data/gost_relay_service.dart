@@ -272,9 +272,6 @@ class GostRelayService {
     required DateTime createdAt,
   }) async {
     _requireAuthenticated();
-    if (ciphertext.isEmpty) {
-      throw const GostRelayException('Det krypterade meddelandet är tomt.');
-    }
     await _invoke(
       '/v1/messages',
       method: 'POST',

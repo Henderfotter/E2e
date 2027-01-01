@@ -94,5 +94,29 @@ void main() {
       gate.complete();
       await Future.wait([first, second]);
     });
+
+    test('releases the device lock when an operation throws', () async {
+      await expectLater(
+        locks.synchronized<void>(
+          remoteName: 'alice',
+          deviceId: 1,
+          operation: () async {
+            throw StateError('expected test failure');
+          },
+        ),
+        throwsA(isA<StateError>()),
+      );
+
+      var secondOperationRan = false;
+      await locks.synchronized<void>(
+        remoteName: 'alice',
+        deviceId: 1,
+        operation: () async {
+          secondOperationRan = true;
+        },
+      );
+
+      expect(secondOperationRan, isTrue);
+    });
   });
 }

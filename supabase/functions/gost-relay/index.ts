@@ -104,6 +104,27 @@ Deno.serve(async (req: Request) => {
       return reply(200, { published: true, one_time_prekeys: bundle.oneTimePreKeys.length });
     }
 
+    const historyMatch = path.match(/^\\/v1\\/devices\\/([^/]+)\\/identity-history$/);
+    if (req.method === "GET" && historyMatch) {
+      const targetUserId = decodeURIComponent(historyMatch[1]);
+      if (!validUuid(targetUserId)) return reply(400, { error: "Invalid target user." });
+      const { data: history, error } = await admin.from("signal_identity_history")
+        .select("sequence, identity_key, previous_hash, entry_hash, created_at")
+        .eq("user_id", targetUserId)
+        .order("sequence", { ascending: true })
+        .limit(1000);
+      if (error) throw new Error("Identity history lookup failed.");
+      return reply(200, {
+        entries: (history ?? []).map((entry) => ({
+          sequence: String(entry.sequence),
+          identityKey: entry.identity_key,
+          previousHash: entry.previous_hash,
+          entryHash: entry.entry_hash,
+          createdAt: entry.created_at,
+        })),
+      });
+    }
+
     const bundleMatch = path.match(/^\/v1\/devices\/([^/]+)\/bundle$/);
     if (req.method === "GET" && bundleMatch) {
       const targetUserId = decodeURIComponent(bundleMatch[1]);

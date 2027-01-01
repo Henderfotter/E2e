@@ -1,9 +1,12 @@
+import 'dart:io';
+
 import 'package:libsignal/libsignal.dart';
 
 import 'package:path_provider/path_provider.dart';
 
 import 'signal_encrypted_database.dart';
 import 'signal_storage_keys.dart';
+import 'signal_rollback_guard.dart';
 import 'sqlcipher_signal_stores.dart';
 
 /// Open native, encrypted Signal storage in the app's private support folder.
@@ -21,11 +24,18 @@ final class SignalStorageRuntime {
     SignalKeyVault? keyVault,
   }) async {
     final directory = await getApplicationSupportDirectory();
+    final databasePath = '${directory.path}/gost_signal.db';
+    final databaseExists = await File(databasePath).exists() ||
+        await File('$databasePath-wal').exists() ||
+        await File('$databasePath-shm').exists();
+    await SignalRollbackGuard(
+      PlatformSignalRollbackMarkerStore(),
+    ).verifyOrCreate(databaseExists: databaseExists);
     final keys = await SignalStorageKeyProvider(
       keyVault ?? PlatformSignalKeyVault(),
     ).loadOrCreate();
     final database = SignalEncryptedDatabase.open(
-      path: '${directory.path}/gost_signal.db',
+      path: databasePath,
       keys: keys,
     );
     return SignalStorageRuntime._(
